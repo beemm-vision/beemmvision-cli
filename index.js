@@ -2799,6 +2799,260 @@ var require_measuredVideoDimensions = __commonJS({
   }
 });
 
+// ../packages/workflow-contracts/dist/measuredMediaDuration.js
+var require_measuredMediaDuration = __commonJS({
+  "../packages/workflow-contracts/dist/measuredMediaDuration.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.optionalFalSeed = exports.firstMediaUrl = exports.billableMeasuredSeconds = exports.measuredOrMaxSeconds = exports.billableSecondsFromMeasure = exports.measuredDurationOf = exports.measuredAudioDurationModelIds = exports.isMeasuredDurationModel = exports.measuredDurationRule = exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS = exports.MEASURED_DURATION_FRAME_MARGIN_SECONDS = exports.MEASURED_DURATION_RULES = void 0;
+    exports.adultOnlyModelRefusal = adultOnlyModelRefusal;
+    exports.measuredDurationRefusal = measuredDurationRefusal;
+    exports.measuredDurationEngineRefusal = measuredDurationEngineRefusal;
+    exports.measuredDurationAiProxyRefusal = measuredDurationAiProxyRefusal;
+    exports.MEASURED_DURATION_RULES = {
+      // H3 Max Relight : vidéo source de 56 images (24 fps) à 15 s, MP4 / MOV
+      // (minimaxH3MaxRelight.ts).
+      "veed-reframe-video": { label: "VEED Reframe", endpoints: ["veed/reframe"], video: { minSeconds: 0.01, maxSeconds: 600 }, formatsHint: "Vid\xE9o MP4 ou MOV avec une piste audio." },
+      "seed-audio-15-translation-video": { label: "Seed Audio 1.5 Video Translation", endpoints: ["bytedance/seed-audio-1.5/video-translation"], video: { minSeconds: 4, maxSeconds: 360 }, formatsHint: "Vid\xE9o MP4 ou MOV avec une piste audio." },
+      "minimax-h3-max-relight-video": {
+        label: "H3 Max Relight",
+        endpoints: ["minimax/h3-max/relight"],
+        video: { minSeconds: 56 / 24, maxSeconds: 15 },
+        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV, de 2,4 \xE0 15 s."
+      },
+      // H3 Max Lip Sync : audio de 5 à 30 s (FAL : 15 min ; latence inconnue),
+      // WAV PCM ou M4A, les formats dont on lit la durée exacte (minimaxH3MaxLipSync.ts).
+      "minimax-h3-max-lip-sync-video": {
+        label: "H3 Max Lip Sync",
+        endpoints: ["minimax/h3-max/lip-sync/image-to-video"],
+        audio: { minSeconds: 5, maxSeconds: 30, containers: ["wav", "mp4"] },
+        formatsHint: "Formats accept\xE9s : audio WAV ou M4A, de 5 \xE0 30 s (convertis un MP3 en WAV ou en M4A)."
+      },
+      // OmniHuman v2 : audio WAV PCM seulement (FAL : WAV ou MP3 ; un MP3 ne se
+      // mesure pas exactement), 4 à 30 s (FAL : 300 s ; latence inconnue).
+      "omnihuman-v2-video": {
+        label: "OmniHuman v2",
+        endpoints: ["bytedance/omnihuman/v2"],
+        audio: { minSeconds: 4, maxSeconds: 30, containers: ["wav"] },
+        formatsHint: "Format accept\xE9 : audio WAV, de 4 \xE0 30 s (convertis un MP3 en WAV).",
+        adultOnlyAlternatives: "Kling AI Avatar, H3 Max Lip Sync ou sync-3 Avatar"
+      },
+      // Kling AI Avatar v2 : audio WAV PCM ou M4A, 2 à 30 s (latence inconnue) ;
+      // paliers Standard / Pro (klingAiAvatarV2.ts).
+      "kling-ai-avatar-v2-video": {
+        label: "Kling AI Avatar",
+        endpoints: ["fal-ai/kling-video/ai-avatar/v2/standard", "fal-ai/kling-video/ai-avatar/v2/pro"],
+        audio: { minSeconds: 2, maxSeconds: 30, containers: ["wav", "mp4"] },
+        formatsHint: "Formats accept\xE9s : audio WAV ou M4A, de 2 \xE0 30 s (convertis un MP3 en WAV ou en M4A)."
+      },
+      // sync-3 Avatar : audio WAV PCM ou M4A, 1 à 30 s (sync3Avatar.ts).
+      "sync-3-avatar-video": {
+        label: "sync-3 Avatar",
+        endpoints: ["fal-ai/sync-lipsync/v3/image-to-video"],
+        audio: { minSeconds: 1, maxSeconds: 30, containers: ["wav", "mp4"] },
+        formatsHint: "Formats accept\xE9s : audio WAV ou M4A, de 1 \xE0 30 s (convertis un MP3 en WAV ou en M4A)."
+      },
+      // sync-3 Lipsync : vidéo MP4 / MOV et audio WAV PCM ou M4A, 1 à 30 s chacun ;
+      // la sortie dépend de `sync_mode` et des deux durées (sync3Lipsync.ts).
+      "sync-3-lipsync-video": {
+        label: "sync-3 Lipsync",
+        endpoints: ["fal-ai/sync-lipsync/v3"],
+        video: { minSeconds: 1, maxSeconds: 30 },
+        audio: { minSeconds: 1, maxSeconds: 30, containers: ["wav", "mp4"] },
+        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV et audio WAV ou M4A, de 1 \xE0 30 s chacun."
+      },
+      // Kling LipSync : vidéo MP4 / MOV de 2 à 10 s (facturée par tranches de 5 s),
+      // audio WAV PCM ou M4A de 2 à 60 s — les bornes du fournisseur (klingLipsync.ts).
+      "kling-lipsync-video": {
+        label: "Kling LipSync",
+        endpoints: ["fal-ai/kling-video/lipsync/audio-to-video"],
+        video: { minSeconds: 2, maxSeconds: 10 },
+        audio: { minSeconds: 2, maxSeconds: 60, containers: ["wav", "mp4"] },
+        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV de 2 \xE0 10 s, audio WAV ou M4A de 2 \xE0 60 s."
+      },
+      // HeyGen Lipsync : vidéo MP4 / MOV et audio WAV PCM ou M4A, 1 à 30 s chacun,
+      // audio pas plus long que la vidéo (sortie à la durée de la vidéo, heygenLipsync.ts).
+      "heygen-lipsync-video": {
+        label: "HeyGen Lipsync",
+        endpoints: ["fal-ai/heygen/v3/lipsync/speed", "fal-ai/heygen/v3/lipsync/precision"],
+        video: { minSeconds: 1, maxSeconds: 30 },
+        audio: { minSeconds: 1, maxSeconds: 30, containers: ["wav", "mp4"] },
+        audioWithinVideo: true,
+        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV et audio WAV ou M4A, de 1 \xE0 30 s, audio plus court que la vid\xE9o.",
+        adultOnlyAlternatives: "sync-3 Lipsync ou Kling LipSync"
+      }
+    };
+    exports.MEASURED_DURATION_FRAME_MARGIN_SECONDS = 0.05;
+    var MAX_SECONDS_TOLERANCE = 0.05;
+    var MIN_SECONDS_TOLERANCE = 1e-3;
+    exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS = 20 * 6e4;
+    var ownRule = (modelId) => {
+      if (typeof modelId !== "string")
+        return void 0;
+      const id = modelId.trim();
+      return Object.prototype.hasOwnProperty.call(exports.MEASURED_DURATION_RULES, id) ? exports.MEASURED_DURATION_RULES[id] : void 0;
+    };
+    var measuredDurationRule = (modelId) => ownRule(modelId);
+    exports.measuredDurationRule = measuredDurationRule;
+    var isMeasuredDurationModel = (modelId) => ownRule(modelId) !== void 0;
+    exports.isMeasuredDurationModel = isMeasuredDurationModel;
+    var measuredAudioDurationModelIds = () => Object.entries(exports.MEASURED_DURATION_RULES).filter(([, rule]) => rule.audio !== void 0).map(([id]) => id);
+    exports.measuredAudioDurationModelIds = measuredAudioDurationModelIds;
+    var finiteSeconds = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
+    var measuredDurationOf = (inputs, media) => finiteSeconds(media === "audio" ? inputs?.inputAudioSeconds : inputs?.inputVideoSeconds);
+    exports.measuredDurationOf = measuredDurationOf;
+    var billableSecondsFromMeasure = (measuredSeconds, minSeconds) => Math.max(Math.ceil(minSeconds - MIN_SECONDS_TOLERANCE), Math.ceil(measuredSeconds + exports.MEASURED_DURATION_FRAME_MARGIN_SECONDS - 1e-9));
+    exports.billableSecondsFromMeasure = billableSecondsFromMeasure;
+    var measuredOrMaxSeconds = (modelId, inputs, media) => {
+      const bounds = ownRule(modelId)?.[media];
+      if (!bounds)
+        return 0;
+      return (0, exports.measuredDurationOf)(inputs, media) ?? bounds.maxSeconds;
+    };
+    exports.measuredOrMaxSeconds = measuredOrMaxSeconds;
+    var billableMeasuredSeconds = (modelId, inputs, media) => {
+      const bounds = ownRule(modelId)?.[media];
+      if (!bounds)
+        return 0;
+      const measured = (0, exports.measuredDurationOf)(inputs, media);
+      return measured === void 0 ? bounds.maxSeconds : (0, exports.billableSecondsFromMeasure)(measured, bounds.minSeconds);
+    };
+    exports.billableMeasuredSeconds = billableMeasuredSeconds;
+    var formatSeconds = (s) => `${(Math.round(s * 10) / 10).toString().replace(".", ",")} s`;
+    var boundsRefusal = (rule, media, bounds, seconds) => {
+      const noun = media === "audio" ? "un audio" : "une vid\xE9o";
+      const what = media === "audio" ? "ton audio" : "ta vid\xE9o";
+      if (seconds < bounds.minSeconds - MIN_SECONDS_TOLERANCE) {
+        return `${rule.label} demande ${noun} d'au moins ${formatSeconds(bounds.minSeconds)} (${what} : ${formatSeconds(seconds)}).`;
+      }
+      if (seconds > bounds.maxSeconds + MAX_SECONDS_TOLERANCE) {
+        return `${rule.label} accepte ${noun} de ${formatSeconds(bounds.maxSeconds)} au plus (${what} : ${formatSeconds(seconds)}). Raccourcis-${media === "audio" ? "le" : "la"}, puis relance.`;
+      }
+      return null;
+    };
+    function adultOnlyModelRefusal(modelId, level) {
+      const alternatives = ownRule(modelId)?.adultOnlyAlternatives;
+      if (!alternatives || level === "standard")
+        return null;
+      return `Ce mod\xE8le n'est pas disponible pour les comptes de moins de 18 ans. Choisis ${alternatives}.`;
+    }
+    function measuredDurationRefusal(modelId, measured) {
+      const rule = ownRule(modelId);
+      if (!rule)
+        return null;
+      const video = finiteSeconds(measured?.inputVideoSeconds);
+      const audio = finiteSeconds(measured?.inputAudioSeconds);
+      for (const media of ["video", "audio"]) {
+        if (!rule[media])
+          continue;
+        const seconds = media === "audio" ? audio : video;
+        if (seconds === void 0) {
+          return `${rule.label} est factur\xE9 \xE0 la dur\xE9e exacte de ${media === "audio" ? "ton audio" : "ta vid\xE9o"}, et elle n'a pas pu \xEAtre mesur\xE9e avant l'envoi. ${rule.formatsHint} Importe le fichier dans Beemm Vision, puis relance.`;
+        }
+      }
+      if (rule.audio && !rule.audio.containers.includes(measured?.audioContainer)) {
+        return `${rule.label} : format audio non accept\xE9. ${rule.formatsHint}`;
+      }
+      if (rule.video && video !== void 0) {
+        const refusal = boundsRefusal(rule, "video", rule.video, video);
+        if (refusal)
+          return refusal;
+      }
+      if (rule.audio && audio !== void 0) {
+        const refusal = boundsRefusal(rule, "audio", rule.audio, audio);
+        if (refusal)
+          return refusal;
+      }
+      if (rule.audioWithinVideo && audio !== void 0 && video !== void 0 && audio > video + MAX_SECONDS_TOLERANCE) {
+        return `${rule.label} garde la dur\xE9e de ta vid\xE9o : ton audio (${formatSeconds(audio)}) doit \xEAtre plus court que ta vid\xE9o (${formatSeconds(video)}).`;
+      }
+      return null;
+    }
+    function measuredDurationEngineRefusal(params) {
+      const rule = params.modelIds.map(ownRule).find(Boolean);
+      if (!rule)
+        return null;
+      if (params.surface === "cli") {
+        return `${rule.label} ne se lance pas depuis le CLI : son rendu peut d\xE9passer le d\xE9lai de l'appel (9 min). Lance ce workflow depuis le canvas Beemm Vision.`;
+      }
+      const deadline = params.invocationDeadlineAtMs;
+      const known = typeof deadline === "number" && Number.isFinite(deadline);
+      const remainingMs = known ? deadline - params.nowMs : -1;
+      if (remainingMs >= exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS)
+        return null;
+      const left = known ? `il n'en reste que ${Math.max(0, Math.floor(remainingMs / 6e4))} min` : "son d\xE9lai n'est pas connu";
+      return `${rule.label} a besoin d'au moins ${exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS / 6e4} min d'attente et cette ex\xE9cution ne les a pas (${left}). Lance ce workflow depuis le canvas Beemm Vision.`;
+    }
+    function measuredDurationAiProxyRefusal(falModelId) {
+      if (typeof falModelId !== "string")
+        return null;
+      const endpoint = falModelId.trim();
+      const rule = Object.values(exports.MEASURED_DURATION_RULES).find((r) => r.endpoints.includes(endpoint));
+      if (!rule)
+        return null;
+      return `${rule.label} se lance depuis un n\u0153ud de workflow : sa dur\xE9e doit \xEAtre mesur\xE9e avant l'envoi, ce que cet appel direct ne fait pas.`;
+    }
+    var firstMediaUrl = (...values) => {
+      for (const value of values) {
+        const list = Array.isArray(value) ? value : [value];
+        for (const entry of list) {
+          if (typeof entry === "string" && entry.trim())
+            return entry.trim();
+        }
+      }
+      return void 0;
+    };
+    exports.firstMediaUrl = firstMediaUrl;
+    var optionalFalSeed = (raw) => {
+      if (raw === void 0 || raw === null || raw === "")
+        return void 0;
+      const seed = Number(raw);
+      return Number.isFinite(seed) ? Math.min(2147483647, Math.max(0, Math.trunc(seed))) : void 0;
+    };
+    exports.optionalFalSeed = optionalFalSeed;
+  }
+});
+
+// ../packages/workflow-contracts/dist/videoSourceTools.js
+var require_videoSourceTools = __commonJS({
+  "../packages/workflow-contracts/dist/videoSourceTools.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.VIDEO_SOURCE_TOOLS = exports.DIALOGUE_ENHANCEMENT = exports.TRANSLATION_LANGUAGES = exports.VEED_CAPTIONS = void 0;
+    exports.videoSourceToolPrice = videoSourceToolPrice;
+    exports.buildVideoSourceToolRequest = buildVideoSourceToolRequest;
+    var measuredVideoDimensions_1 = require_measuredVideoDimensions();
+    var measuredMediaDuration_1 = require_measuredMediaDuration();
+    exports.VEED_CAPTIONS = ["none", "clean", "boxed", "highlight", "pill"];
+    exports.TRANSLATION_LANGUAGES = ["zh", "en", "ja", "ko", "de", "fr", "pt-BR", "th", "id", "vi", "ms", "fil", "it", "ru", "nl", "pl", "tr", "sv", "es-ES", "es-MX", "ar", "pt-PT", "fi", "da", "no", "cs", "hu", "el", "ro", "hi"];
+    exports.DIALOGUE_ENHANCEMENT = ["off", "low", "medium", "high"];
+    exports.VIDEO_SOURCE_TOOLS = {
+      "veed-reframe-video": { label: "VEED Reframe", endpoint: "veed/reframe", creditsPerMinute: 50, settings: ["captions", "accent_color"] },
+      "seed-audio-15-translation-video": { label: "Seed Audio 1.5 Video Translation", endpoint: "bytedance/seed-audio-1.5/video-translation", creditsPerMinute: 90, settings: ["target_language", "dialogue_enhancement"] }
+    };
+    function videoSourceToolPrice(id, inputs) {
+      const seconds = (0, measuredMediaDuration_1.measuredOrMaxSeconds)(id, inputs, "video");
+      return Math.max(1, Math.ceil(seconds * exports.VIDEO_SOURCE_TOOLS[id].creditsPerMinute / 60));
+    }
+    function buildVideoSourceToolRequest(id, dynamic) {
+      const video = (0, measuredVideoDimensions_1.firstVideoUrlOf)(dynamic.video_url, dynamic.video_urls, dynamic.video);
+      if (!video)
+        throw new Error("Ajoute une vid\xE9o source avec une piste audio.");
+      const input = { video_url: video };
+      if (id === "veed-reframe-video") {
+        input.captions = exports.VEED_CAPTIONS.find((option) => option === dynamic.captions) ?? "none";
+        if (typeof dynamic.accent_color === "string" && /^#[0-9a-f]{6}$/i.test(dynamic.accent_color))
+          input.accent_color = dynamic.accent_color;
+      } else {
+        input.target_language = exports.TRANSLATION_LANGUAGES.find((option) => option === dynamic.target_language) ?? "fr";
+        input.dialogue_enhancement = exports.DIALOGUE_ENHANCEMENT.find((option) => option === dynamic.dialogue_enhancement) ?? "off";
+        input.enable_safety_checker = true;
+      }
+      return { falModelId: exports.VIDEO_SOURCE_TOOLS[id].endpoint, input };
+    }
+  }
+});
+
 // ../packages/workflow-contracts/dist/ltx25Finishing.js
 var require_ltx25Finishing = __commonJS({
   "../packages/workflow-contracts/dist/ltx25Finishing.js"(exports) {
@@ -10267,218 +10521,6 @@ var require_minimaxH3MaxStyles = __commonJS({
   }
 });
 
-// ../packages/workflow-contracts/dist/measuredMediaDuration.js
-var require_measuredMediaDuration = __commonJS({
-  "../packages/workflow-contracts/dist/measuredMediaDuration.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.optionalFalSeed = exports.firstMediaUrl = exports.billableMeasuredSeconds = exports.measuredOrMaxSeconds = exports.billableSecondsFromMeasure = exports.measuredDurationOf = exports.measuredAudioDurationModelIds = exports.isMeasuredDurationModel = exports.measuredDurationRule = exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS = exports.MEASURED_DURATION_FRAME_MARGIN_SECONDS = exports.MEASURED_DURATION_RULES = void 0;
-    exports.adultOnlyModelRefusal = adultOnlyModelRefusal;
-    exports.measuredDurationRefusal = measuredDurationRefusal;
-    exports.measuredDurationEngineRefusal = measuredDurationEngineRefusal;
-    exports.measuredDurationAiProxyRefusal = measuredDurationAiProxyRefusal;
-    exports.MEASURED_DURATION_RULES = {
-      // H3 Max Relight : vidéo source de 56 images (24 fps) à 15 s, MP4 / MOV
-      // (minimaxH3MaxRelight.ts).
-      "minimax-h3-max-relight-video": {
-        label: "H3 Max Relight",
-        endpoints: ["minimax/h3-max/relight"],
-        video: { minSeconds: 56 / 24, maxSeconds: 15 },
-        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV, de 2,4 \xE0 15 s."
-      },
-      // H3 Max Lip Sync : audio de 5 à 30 s (FAL : 15 min ; latence inconnue),
-      // WAV PCM ou M4A, les formats dont on lit la durée exacte (minimaxH3MaxLipSync.ts).
-      "minimax-h3-max-lip-sync-video": {
-        label: "H3 Max Lip Sync",
-        endpoints: ["minimax/h3-max/lip-sync/image-to-video"],
-        audio: { minSeconds: 5, maxSeconds: 30, containers: ["wav", "mp4"] },
-        formatsHint: "Formats accept\xE9s : audio WAV ou M4A, de 5 \xE0 30 s (convertis un MP3 en WAV ou en M4A)."
-      },
-      // OmniHuman v2 : audio WAV PCM seulement (FAL : WAV ou MP3 ; un MP3 ne se
-      // mesure pas exactement), 4 à 30 s (FAL : 300 s ; latence inconnue).
-      "omnihuman-v2-video": {
-        label: "OmniHuman v2",
-        endpoints: ["bytedance/omnihuman/v2"],
-        audio: { minSeconds: 4, maxSeconds: 30, containers: ["wav"] },
-        formatsHint: "Format accept\xE9 : audio WAV, de 4 \xE0 30 s (convertis un MP3 en WAV).",
-        adultOnlyAlternatives: "Kling AI Avatar, H3 Max Lip Sync ou sync-3 Avatar"
-      },
-      // Kling AI Avatar v2 : audio WAV PCM ou M4A, 2 à 30 s (latence inconnue) ;
-      // paliers Standard / Pro (klingAiAvatarV2.ts).
-      "kling-ai-avatar-v2-video": {
-        label: "Kling AI Avatar",
-        endpoints: ["fal-ai/kling-video/ai-avatar/v2/standard", "fal-ai/kling-video/ai-avatar/v2/pro"],
-        audio: { minSeconds: 2, maxSeconds: 30, containers: ["wav", "mp4"] },
-        formatsHint: "Formats accept\xE9s : audio WAV ou M4A, de 2 \xE0 30 s (convertis un MP3 en WAV ou en M4A)."
-      },
-      // sync-3 Avatar : audio WAV PCM ou M4A, 1 à 30 s (sync3Avatar.ts).
-      "sync-3-avatar-video": {
-        label: "sync-3 Avatar",
-        endpoints: ["fal-ai/sync-lipsync/v3/image-to-video"],
-        audio: { minSeconds: 1, maxSeconds: 30, containers: ["wav", "mp4"] },
-        formatsHint: "Formats accept\xE9s : audio WAV ou M4A, de 1 \xE0 30 s (convertis un MP3 en WAV ou en M4A)."
-      },
-      // sync-3 Lipsync : vidéo MP4 / MOV et audio WAV PCM ou M4A, 1 à 30 s chacun ;
-      // la sortie dépend de `sync_mode` et des deux durées (sync3Lipsync.ts).
-      "sync-3-lipsync-video": {
-        label: "sync-3 Lipsync",
-        endpoints: ["fal-ai/sync-lipsync/v3"],
-        video: { minSeconds: 1, maxSeconds: 30 },
-        audio: { minSeconds: 1, maxSeconds: 30, containers: ["wav", "mp4"] },
-        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV et audio WAV ou M4A, de 1 \xE0 30 s chacun."
-      },
-      // Kling LipSync : vidéo MP4 / MOV de 2 à 10 s (facturée par tranches de 5 s),
-      // audio WAV PCM ou M4A de 2 à 60 s — les bornes du fournisseur (klingLipsync.ts).
-      "kling-lipsync-video": {
-        label: "Kling LipSync",
-        endpoints: ["fal-ai/kling-video/lipsync/audio-to-video"],
-        video: { minSeconds: 2, maxSeconds: 10 },
-        audio: { minSeconds: 2, maxSeconds: 60, containers: ["wav", "mp4"] },
-        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV de 2 \xE0 10 s, audio WAV ou M4A de 2 \xE0 60 s."
-      },
-      // HeyGen Lipsync : vidéo MP4 / MOV et audio WAV PCM ou M4A, 1 à 30 s chacun,
-      // audio pas plus long que la vidéo (sortie à la durée de la vidéo, heygenLipsync.ts).
-      "heygen-lipsync-video": {
-        label: "HeyGen Lipsync",
-        endpoints: ["fal-ai/heygen/v3/lipsync/speed", "fal-ai/heygen/v3/lipsync/precision"],
-        video: { minSeconds: 1, maxSeconds: 30 },
-        audio: { minSeconds: 1, maxSeconds: 30, containers: ["wav", "mp4"] },
-        audioWithinVideo: true,
-        formatsHint: "Formats accept\xE9s : vid\xE9o MP4 ou MOV et audio WAV ou M4A, de 1 \xE0 30 s, audio plus court que la vid\xE9o.",
-        adultOnlyAlternatives: "sync-3 Lipsync ou Kling LipSync"
-      }
-    };
-    exports.MEASURED_DURATION_FRAME_MARGIN_SECONDS = 0.05;
-    var MAX_SECONDS_TOLERANCE = 0.05;
-    var MIN_SECONDS_TOLERANCE = 1e-3;
-    exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS = 20 * 6e4;
-    var ownRule = (modelId) => {
-      if (typeof modelId !== "string")
-        return void 0;
-      const id = modelId.trim();
-      return Object.prototype.hasOwnProperty.call(exports.MEASURED_DURATION_RULES, id) ? exports.MEASURED_DURATION_RULES[id] : void 0;
-    };
-    var measuredDurationRule = (modelId) => ownRule(modelId);
-    exports.measuredDurationRule = measuredDurationRule;
-    var isMeasuredDurationModel = (modelId) => ownRule(modelId) !== void 0;
-    exports.isMeasuredDurationModel = isMeasuredDurationModel;
-    var measuredAudioDurationModelIds = () => Object.entries(exports.MEASURED_DURATION_RULES).filter(([, rule]) => rule.audio !== void 0).map(([id]) => id);
-    exports.measuredAudioDurationModelIds = measuredAudioDurationModelIds;
-    var finiteSeconds = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
-    var measuredDurationOf = (inputs, media) => finiteSeconds(media === "audio" ? inputs?.inputAudioSeconds : inputs?.inputVideoSeconds);
-    exports.measuredDurationOf = measuredDurationOf;
-    var billableSecondsFromMeasure = (measuredSeconds, minSeconds) => Math.max(Math.ceil(minSeconds - MIN_SECONDS_TOLERANCE), Math.ceil(measuredSeconds + exports.MEASURED_DURATION_FRAME_MARGIN_SECONDS - 1e-9));
-    exports.billableSecondsFromMeasure = billableSecondsFromMeasure;
-    var measuredOrMaxSeconds = (modelId, inputs, media) => {
-      const bounds = ownRule(modelId)?.[media];
-      if (!bounds)
-        return 0;
-      return (0, exports.measuredDurationOf)(inputs, media) ?? bounds.maxSeconds;
-    };
-    exports.measuredOrMaxSeconds = measuredOrMaxSeconds;
-    var billableMeasuredSeconds = (modelId, inputs, media) => {
-      const bounds = ownRule(modelId)?.[media];
-      if (!bounds)
-        return 0;
-      const measured = (0, exports.measuredDurationOf)(inputs, media);
-      return measured === void 0 ? bounds.maxSeconds : (0, exports.billableSecondsFromMeasure)(measured, bounds.minSeconds);
-    };
-    exports.billableMeasuredSeconds = billableMeasuredSeconds;
-    var formatSeconds = (s) => `${(Math.round(s * 10) / 10).toString().replace(".", ",")} s`;
-    var boundsRefusal = (rule, media, bounds, seconds) => {
-      const noun = media === "audio" ? "un audio" : "une vid\xE9o";
-      const what = media === "audio" ? "ton audio" : "ta vid\xE9o";
-      if (seconds < bounds.minSeconds - MIN_SECONDS_TOLERANCE) {
-        return `${rule.label} demande ${noun} d'au moins ${formatSeconds(bounds.minSeconds)} (${what} : ${formatSeconds(seconds)}).`;
-      }
-      if (seconds > bounds.maxSeconds + MAX_SECONDS_TOLERANCE) {
-        return `${rule.label} accepte ${noun} de ${formatSeconds(bounds.maxSeconds)} au plus (${what} : ${formatSeconds(seconds)}). Raccourcis-${media === "audio" ? "le" : "la"}, puis relance.`;
-      }
-      return null;
-    };
-    function adultOnlyModelRefusal(modelId, level) {
-      const alternatives = ownRule(modelId)?.adultOnlyAlternatives;
-      if (!alternatives || level === "standard")
-        return null;
-      return `Ce mod\xE8le n'est pas disponible pour les comptes de moins de 18 ans. Choisis ${alternatives}.`;
-    }
-    function measuredDurationRefusal(modelId, measured) {
-      const rule = ownRule(modelId);
-      if (!rule)
-        return null;
-      const video = finiteSeconds(measured?.inputVideoSeconds);
-      const audio = finiteSeconds(measured?.inputAudioSeconds);
-      for (const media of ["video", "audio"]) {
-        if (!rule[media])
-          continue;
-        const seconds = media === "audio" ? audio : video;
-        if (seconds === void 0) {
-          return `${rule.label} est factur\xE9 \xE0 la dur\xE9e exacte de ${media === "audio" ? "ton audio" : "ta vid\xE9o"}, et elle n'a pas pu \xEAtre mesur\xE9e avant l'envoi. ${rule.formatsHint} Importe le fichier dans Beemm Vision, puis relance.`;
-        }
-      }
-      if (rule.audio && !rule.audio.containers.includes(measured?.audioContainer)) {
-        return `${rule.label} : format audio non accept\xE9. ${rule.formatsHint}`;
-      }
-      if (rule.video && video !== void 0) {
-        const refusal = boundsRefusal(rule, "video", rule.video, video);
-        if (refusal)
-          return refusal;
-      }
-      if (rule.audio && audio !== void 0) {
-        const refusal = boundsRefusal(rule, "audio", rule.audio, audio);
-        if (refusal)
-          return refusal;
-      }
-      if (rule.audioWithinVideo && audio !== void 0 && video !== void 0 && audio > video + MAX_SECONDS_TOLERANCE) {
-        return `${rule.label} garde la dur\xE9e de ta vid\xE9o : ton audio (${formatSeconds(audio)}) doit \xEAtre plus court que ta vid\xE9o (${formatSeconds(video)}).`;
-      }
-      return null;
-    }
-    function measuredDurationEngineRefusal(params) {
-      const rule = params.modelIds.map(ownRule).find(Boolean);
-      if (!rule)
-        return null;
-      if (params.surface === "cli") {
-        return `${rule.label} ne se lance pas depuis le CLI : son rendu peut d\xE9passer le d\xE9lai de l'appel (9 min). Lance ce workflow depuis le canvas Beemm Vision.`;
-      }
-      const deadline = params.invocationDeadlineAtMs;
-      const known = typeof deadline === "number" && Number.isFinite(deadline);
-      const remainingMs = known ? deadline - params.nowMs : -1;
-      if (remainingMs >= exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS)
-        return null;
-      const left = known ? `il n'en reste que ${Math.max(0, Math.floor(remainingMs / 6e4))} min` : "son d\xE9lai n'est pas connu";
-      return `${rule.label} a besoin d'au moins ${exports.MEASURED_DURATION_MIN_INVOCATION_BUDGET_MS / 6e4} min d'attente et cette ex\xE9cution ne les a pas (${left}). Lance ce workflow depuis le canvas Beemm Vision.`;
-    }
-    function measuredDurationAiProxyRefusal(falModelId) {
-      if (typeof falModelId !== "string")
-        return null;
-      const endpoint = falModelId.trim();
-      const rule = Object.values(exports.MEASURED_DURATION_RULES).find((r) => r.endpoints.includes(endpoint));
-      if (!rule)
-        return null;
-      return `${rule.label} se lance depuis un n\u0153ud de workflow : sa dur\xE9e doit \xEAtre mesur\xE9e avant l'envoi, ce que cet appel direct ne fait pas.`;
-    }
-    var firstMediaUrl = (...values) => {
-      for (const value of values) {
-        const list = Array.isArray(value) ? value : [value];
-        for (const entry of list) {
-          if (typeof entry === "string" && entry.trim())
-            return entry.trim();
-        }
-      }
-      return void 0;
-    };
-    exports.firstMediaUrl = firstMediaUrl;
-    var optionalFalSeed = (raw) => {
-      if (raw === void 0 || raw === null || raw === "")
-        return void 0;
-      const seed = Number(raw);
-      return Number.isFinite(seed) ? Math.min(2147483647, Math.max(0, Math.trunc(seed))) : void 0;
-    };
-    exports.optionalFalSeed = optionalFalSeed;
-  }
-});
-
 // ../packages/workflow-contracts/dist/minimaxH3MaxRelight.js
 var require_minimaxH3MaxRelight = __commonJS({
   "../packages/workflow-contracts/dist/minimaxH3MaxRelight.js"(exports) {
@@ -13166,7 +13208,7 @@ var require_ideogramVectorConvert = __commonJS({
   "../packages/workflow-contracts/dist/ideogramVectorConvert.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.ideogramVectorConvertProxyRefusal = exports.hardenIdeogramVectorConvertInput = exports.buildIdeogramVectorConvertFalRequest = exports.normalizeIdeogramVectorConvertMode = exports.IDEOGRAM_VECTOR_CONVERT_CREDITS = exports.IDEOGRAM_VECTOR_CONVERT_DEFAULT_MODE = exports.IDEOGRAM_VECTOR_CONVERT_MODES = exports.IDEOGRAM_VECTOR_CONVERT_ENDPOINT = void 0;
+    exports.ideogramVectorConvertProxyRefusal = exports.hardenIdeogramVectorConvertInput = exports.buildIdeogramVectorConvertFalRequest = exports.buildRecraftVectorizeRequest = exports.RECRAFT_VECTORIZE_ENDPOINT = exports.normalizeIdeogramVectorConvertMode = exports.IDEOGRAM_VECTOR_CONVERT_CREDITS = exports.IDEOGRAM_VECTOR_CONVERT_DEFAULT_MODE = exports.IDEOGRAM_VECTOR_CONVERT_MODES = exports.IDEOGRAM_VECTOR_CONVERT_ENDPOINT = void 0;
     exports.IDEOGRAM_VECTOR_CONVERT_ENDPOINT = "ideogram/vector/image-to-vector";
     exports.IDEOGRAM_VECTOR_CONVERT_MODES = ["default", "simple"];
     exports.IDEOGRAM_VECTOR_CONVERT_DEFAULT_MODE = "default";
@@ -13188,6 +13230,19 @@ var require_ideogramVectorConvert = __commonJS({
       }
       return void 0;
     };
+    exports.RECRAFT_VECTORIZE_ENDPOINT = "recraft/vectorize/pro";
+    var shapeStacking = (value) => value === "cut_out" ? "cut_out" : "hierarchical";
+    var buildRecraftVectorizeRequest = (params) => {
+      const image = firstUrl(params.imageUrls);
+      if (!image)
+        throw new Error("Recraft Vectorize Pro n\xE9cessite une image en entr\xE9e.");
+      return { falModelId: exports.RECRAFT_VECTORIZE_ENDPOINT, input: {
+        image_url: image,
+        shape_stacking: shapeStacking(params.dynamicInputs?.shape_stacking),
+        enable_safety_checker: true
+      } };
+    };
+    exports.buildRecraftVectorizeRequest = buildRecraftVectorizeRequest;
     var buildIdeogramVectorConvertFalRequest = (params) => {
       const imageUrl = firstUrl(params.imageUrls ?? []);
       if (!imageUrl)
@@ -13202,6 +13257,11 @@ var require_ideogramVectorConvert = __commonJS({
     };
     exports.buildIdeogramVectorConvertFalRequest = buildIdeogramVectorConvertFalRequest;
     var hardenIdeogramVectorConvertInput = (falModelId, input) => {
+      if (falModelId === exports.RECRAFT_VECTORIZE_ENDPOINT) {
+        input.shape_stacking = shapeStacking(input.shape_stacking);
+        input.enable_safety_checker = true;
+        return true;
+      }
       if (falModelId !== exports.IDEOGRAM_VECTOR_CONVERT_ENDPOINT)
         return false;
       const imageUrl = firstUrl(input.image_url);
@@ -13214,6 +13274,8 @@ var require_ideogramVectorConvert = __commonJS({
     };
     exports.hardenIdeogramVectorConvertInput = hardenIdeogramVectorConvertInput;
     var ideogramVectorConvertProxyRefusal = (falModelId, input) => {
+      if (falModelId === exports.RECRAFT_VECTORIZE_ENDPOINT)
+        return firstUrl(input.image_url) ? null : "Recraft Vectorize Pro n\xE9cessite une image en entr\xE9e.";
       if (falModelId !== exports.IDEOGRAM_VECTOR_CONVERT_ENDPOINT)
         return null;
       return firstUrl(input?.image_url) ? null : "Ideogram Vector (conversion) n\xE9cessite une image en entr\xE9e.";
@@ -13954,6 +14016,101 @@ var require_minimaxSystemVoices = __commonJS({
   }
 });
 
+// ../packages/workflow-contracts/dist/seedTts3Voices.js
+var require_seedTts3Voices = __commonJS({
+  "../packages/workflow-contracts/dist/seedTts3Voices.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.SEED_TTS3_LANGUAGES = exports.SEED_TTS3_VOICES = void 0;
+    var namesByVoiceSuffix = {
+      "en": "owen mason zendaya dylan kayla megan valentino skye simba sharron ryan blair sunny myra rory marcus elliot stokie nora clark tom tim scarlet sarah russell ronald rachel elaine gavin colin natasha chip hank mel ivy lynn knightley kevin kate josiah josh joker joanne jimmy blaze jenny jane jamie jama wesley hayley beau gollum godfather theo levi desmond felix holly alfred jasper harrison lisa grace roman simon dean peter grant spencer doris julian orion david dacey alfie callum john bob leo adrian zoe brittney bill jones margaret charlotte reagan mpho naomi allison alex alberto rowan alice shannon daphne imogen rupert nigel wayne selina barnaby tobias harriet elspeth alistair declan",
+      "kevin_en": "michael",
+      "pitt_en": "brad",
+      "zh": "pigsy tina maomao tuanzi yueyue taozi sophie sisi zizi mizai lingling mianbao cancan",
+      "zhou_zh": "zhuang yun",
+      "zhiya_zh": "lin",
+      "xue_zh": "xiao",
+      "xiaoyu_zh": "he",
+      "zetian_zh": "wu",
+      "ya_zh": "xiao meng",
+      "wen_zh": "chen",
+      "wan_zh": "su",
+      "rou_zh": "chen su",
+      "hu_zh": "ah",
+      "xi_zh": "vivi",
+      "ka_zh": "chan",
+      "zhixin_zh": "lin",
+      "yuan_zh": "xiao",
+      "tian_zh": "gu xiao",
+      "sanzang_zh": "tang",
+      "wukong_zh": "sun",
+      "lang_zh": "shi",
+      "an_zh": "ye",
+      "xin_zh": "zi kai ji",
+      "tong_zh": "lin",
+      "jiaojiao_zh": "lin",
+      "chen_zh": "yi granny",
+      "yu_zh": "wen su",
+      "qing_zh": "chen",
+      "qingxin_zh": "lin",
+      "da_zh": "nan",
+      "cang_zh": "qing",
+      "ling_zh": "qiao ling",
+      "pig_zh": "peppa",
+      "foster_zh": "jane",
+      "bao_zh": "meng",
+      "lin_zh": "mei",
+      "seven_zh": "luban",
+      "fei_zh": "liu",
+      "chang_zh": "liu",
+      "xiao_zh": "lin",
+      "xiaomei_zh": "lin",
+      "xiaojun_zh": "lin",
+      "zai_zh": "liang",
+      "dong_zh": "xiao",
+      "yang_zh": "nuan kai",
+      "le_zh": "kai",
+      "mei_zh": "ji",
+      "ming_zh": "xiao",
+      "yin_zh": "jiao",
+      "huo_zh": "li",
+      "jie_zh": "gu yin",
+      "yan_zh": "gu",
+      "leng_zh": "gao",
+      "jing_zh": "chen",
+      "yi_zh": "da",
+      "man_zh": "xiao",
+      "jun_zh": "wan",
+      "nan_zh": "xiao",
+      "id": "ayu bayu citra dewi rizky prisma phulia kyle adi arif ikbal han chloe lestari bima gita nabila fajar hendra kirana yudi sri sabila melati siti stefani ratna mega annisa bella sari indah dhara aditya hindun putri riris rini umar safina shabrina shindy sigit oca nia cesna ronan elian crew celeste sylvia clara hugo jude rocco tita vina vio yuni zahra ilham andre lia farida wulan yuli rosida fera krisna cahaya wahyuni kezia etta wahyu",
+      "ja": "kenta yusuke takumi oka saki keikotagawa maika erikoh nanase maeda nao hiro emi mana keita haruka shota kaori mayu natsuki rina yuto chiaki nana moe kanon yuka ryota kaito yosuke sakura ami hinata mei nanami tomomi yuko reiko miharu shirou minimi ken lily hana aoi poppy bonnie ayumi nanri",
+      "ko": "jiwoo soyeon eunji minji shane hyunwoo jaeho minho lim kyoung kangyoo seojin jinwoo momo jay haneul nari yeonhee miae",
+      "hwan_ko": "in",
+      "ms": "amir qis haziq naim farah nurul izzah aisyah hazeem hashim ham syahira aiman suraya syafiq nadia imran wani asira shiilla hasrul malay",
+      "th": "chatri tess paran nopparat natcha misa pim kanya elle duang csbusaba cake phoebe lydia mildred valentina zara iris valeria angpao",
+      "fil": "jonathan hervie ed jeamafely annika",
+      "vi": "wumg wu ruan phuong partner huy linh ling khanh hong trang ngoc duc khoa",
+      "ur": "sana",
+      "tr": "yilmaz",
+      "te": "ananya kiran",
+      "mr": "aditi",
+      "gu": "hetal meera",
+      "de": "sven sammy stella anke ingrid annie jessica",
+      "es": "alvaro romina nico mateo javier rafa lucia mariano paula marisol guillem francisc emilio andres dani tomas gracie pablo ignacio angel carmen beatriz gabriel rocio pilar",
+      "fr": "usseau mathieu elodie antoine julien maurice camille simone laurent remi cedric",
+      "it": "luca matteo enzo lorenzo",
+      "ru": "ksenia silas pavel dmitri irinae oksana yuri alina irina ben tamer svetlana amelia grigori vadim vera anton",
+      "sw": "amani zuri neema zawadi",
+      "es_mx": "migu marcelo leslie derek gomez felipe renata freya rosa lucy marcos diego irene cstania leon mariana gustavo cesar joaquin itzel rosario samuel karen kimberly mary nancy",
+      "pt_br": "rael toby camila mari arthur sofia emma lola elena diana miles vincent walter sam ana bruna rafael thiago",
+      "es_ar": "malena",
+      "ar": "youssef rmya fatma dina karim yasmin rania"
+    };
+    exports.SEED_TTS3_VOICES = Object.entries(namesByVoiceSuffix).flatMap(([suffix, names]) => names.split(" ").map((name) => suffix ? name + "_" + suffix : name));
+    exports.SEED_TTS3_LANGUAGES = "af am ar as ast az be bg bn bs ca ceb ckb cs cy da de el en en-GB es es-MX et fa fi fil fr fuv gl gu ha he hi hr hu hy id ig is it ja jv ka kam kea kk km kn ko ky lb lg ln lo lt luo lv mi mk ml mn mr ms mt my ne nl no nso ny oc ory pa pl ps pt pt-BR ro ru sd sk sl sn sq sr sv sw ta te tg th tr uk umb ur uz vi wo xh yo yue zh zh-CN-x-beijing zh-CN-x-changsha zh-CN-x-dongbei zh-CN-x-henan zh-CN-x-hubei zh-CN-x-kejia zh-CN-x-minnan zh-CN-x-nanchang zh-CN-x-nanjing zh-CN-x-shaanxi zh-CN-x-shandong zh-CN-x-shanghai zh-CN-x-sichuan zh-CN-x-taiwan zh-CN-x-tangshan zh-CN-x-tianjin zu".split(" ");
+  }
+});
+
 // ../packages/workflow-contracts/dist/falAudio.js
 var require_falAudio = __commonJS({
   "../packages/workflow-contracts/dist/falAudio.js"(exports) {
@@ -13961,6 +14118,7 @@ var require_falAudio = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.falAudioUsd = exports.falAudioDurationSeconds = exports.falAudioTextLength = exports.SEED_AUDIO_ESTIMATED_CHARS_PER_SECOND = exports.SEED_AUDIO_IMAGE_PORT = exports.SEED_AUDIO_REFERENCE_PORTS = exports.falAudioVoiceLanguageMismatch = exports.falAudioVoiceLanguageFilter = exports.seedSpeechVoiceSupportsLanguage = exports.MINIMAX_EMOTIONS = exports.MINIMAX_LANGUAGE_BOOSTS = exports.SEED_SPEECH_LANGUAGES = exports.QWEN_AUDIO_3_LANGUAGES = exports.ELEVENLABS_LANGUAGE_CODES = exports.falAudioModelsIn = exports.falAudioVoices = exports.FAL_AUDIO_VOICES = exports.MINIMAX_ALL_VOICES = exports.SEED_AUDIO_VOICES = exports.SEED_SPEECH_VOICES = exports.MINIMAX_SPEECH_VOICES = exports.QWEN_AUDIO_3_VOICES = exports.ELEVENLABS_FAL_VOICES = exports.FAL_AUDIO_OPEN_MODEL_IDS = exports.isFalAudioModelOpen = exports.SEED_AUDIO_OPEN = exports.isFalAudioModelId = exports.falAudioExpectedInputs = exports.pickFalAudioGalleryParams = exports.FAL_AUDIO_SETTINGS = exports.FAL_AUDIO_MODEL_IDS = exports.FAL_AUDIO_MODELS = exports.FAL_AUDIO_SERVER_READY = exports.FAL_AUDIO_OPEN = void 0;
     var minimaxSystemVoices_1 = require_minimaxSystemVoices();
+    var seedTts3Voices_1 = require_seedTts3Voices();
     exports.FAL_AUDIO_OPEN = true;
     exports.FAL_AUDIO_SERVER_READY = true;
     exports.FAL_AUDIO_MODELS = {
@@ -14030,6 +14188,17 @@ var require_falAudio = __commonJS({
         voiceFamily: "minimax",
         defaultVoice: "Wise_Woman",
         voiceIsFreeText: true
+      },
+      "seed-tts-v3": {
+        id: "seed-tts-v3",
+        category: "voice",
+        endpoint: "bytedance/seed-tts/v3",
+        displayName: "Seed TTS 3",
+        maxChars: 1e4,
+        pricing: { unit: "per_1k_chars", usd: 0.02 },
+        voiceFamily: "bytedance-speech",
+        defaultVoice: "stokie_en",
+        voiceIsFreeText: false
       },
       "seed-speech-v2": {
         id: "seed-speech-v2",
@@ -14185,6 +14354,7 @@ var require_falAudio = __commonJS({
       "elevenlabs-v3": ["voice", "stability", "language_code"],
       "qwen-audio-3-tts": ["voice", "language"],
       "minimax-speech-2-8-hd": ["voice", "emotion", "speed", "volume", "pitch", "intensity", "timbre", "language_boost"],
+      "seed-tts-v3": ["voice", "language", "voice_instruction", "speed", "volume", "pitch"],
       "seed-speech-v2": ["voice", "language", "voice_instruction", "speed", "volume", "pitch"],
       "elevenlabs-music-v2-5": ["duration", "instrumental"],
       "minimax-music-2-6": ["instrumental", "lyrics_optimizer"],
@@ -14403,6 +14573,8 @@ var require_falAudio = __commonJS({
       minimax: exports.MINIMAX_ALL_VOICES
     };
     var falAudioVoices = (modelId) => {
+      if (modelId === "seed-tts-v3")
+        return seedTts3Voices_1.SEED_TTS3_VOICES;
       const family = exports.FAL_AUDIO_MODELS[modelId].voiceFamily;
       return family ? exports.FAL_AUDIO_VOICES[family] : [];
     };
@@ -14550,6 +14722,7 @@ var require_mediaPricing = __commonJS({
     var geminiOmniFlash12Upscale_1 = require_geminiOmniFlash12Upscale();
     var ltx25VideoEdit_1 = require_ltx25VideoEdit();
     var measuredVideoDimensions_1 = require_measuredVideoDimensions();
+    var videoSourceTools_1 = require_videoSourceTools();
     var ltx25Finishing_1 = require_ltx25Finishing();
     var ltx25AlphaGen_1 = require_ltx25AlphaGen();
     var flashVsrPlus_1 = require_flashVsrPlus();
@@ -15907,6 +16080,7 @@ var require_mediaPricing = __commonJS({
       // références envoyées 32 cr (contrat ideogramVector.ts).
       "ideogram-vector": { baseCost: ideogramVector_1.IDEOGRAM_VECTOR_BASE_COST, calculateCost: (inputs) => (0, ideogramVector_1.ideogramVectorCreditCost)(inputs) },
       // Ideogram Vector, conversion image → SVG (BV-513) : 0,10 $ par SVG, mode sans effet.
+      "recraft-vectorize-pro": { baseCost: 4 },
       "ideogram-vector-convert": { baseCost: ideogramVectorConvert_1.IDEOGRAM_VECTOR_CONVERT_CREDITS },
       // fal-ai/marigold-v2 : 0,03 $ par image, taille sans effet.
       "marigold-v2": { baseCost: 3 },
@@ -16161,6 +16335,8 @@ var require_mediaPricing = __commonJS({
       // 30 s + tolérance, seconde entamée), refus avant débit côté serveur.
       "ltx-25-compositing-video": { baseCost: 3200, calculateCost: (inputs) => (0, ltx25Finishing_1.ltxFinishingCredits)("ltx-25-compositing-video", inputs) },
       "ltx-25-shot-edit-video": { baseCost: 221, calculateCost: (inputs) => (0, ltx25Finishing_1.ltxFinishingCredits)("ltx-25-shot-edit-video", inputs) },
+      "veed-reframe-video": { baseCost: 500, calculateCost: (inputs) => (0, videoSourceTools_1.videoSourceToolPrice)("veed-reframe-video", inputs) },
+      "seed-audio-15-translation-video": { baseCost: 540, calculateCost: (inputs) => (0, videoSourceTools_1.videoSourceToolPrice)("seed-audio-15-translation-video", inputs) },
       "ltx-25-hdr-video": { baseCost: 2400, calculateCost: (inputs) => (0, ltx25Finishing_1.ltxFinishingCredits)("ltx-25-hdr-video", inputs) },
       "ltx-25-alpha-gen-video": {
         baseCost: 3100,
