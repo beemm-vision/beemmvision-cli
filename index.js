@@ -163,7 +163,7 @@ var require_portableWorkflow = __commonJS({
             label: "Prompt Enhancer",
             position: { x: 620, y: 520 },
             inputs: {
-              model: "google/gemini-2.5-flash",
+              model: "google/gemini-3.5-flash-lite",
               prompt: "",
               system_prompt: "Transform the prompt into a precise creative brief."
             },
@@ -1126,6 +1126,83 @@ var require_ltx25 = __commonJS({
       };
       return { falModelId: exports.LTX25_ENDPOINTS[mode][kind], input, kind };
     }
+  }
+});
+
+// ../packages/workflow-contracts/dist/ltx23.js
+var require_ltx23 = __commonJS({
+  "../packages/workflow-contracts/dist/ltx23.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.applyLtx23Settings = exports.ltx23DurationsFor = exports.ltx23Tier = exports.isLtx23VideoModel = exports.LTX23_ENDPOINTS = exports.LTX23_FAST_SHORT_MAX_SECONDS = exports.LTX23_DEFAULT_FPS = exports.LTX23_FPS = exports.LTX23_FAST_DURATIONS = exports.LTX23_PRO_DURATIONS = void 0;
+    exports.LTX23_PRO_DURATIONS = [6, 8, 10];
+    exports.LTX23_FAST_DURATIONS = [6, 8, 10, 12, 14, 16, 18, 20];
+    exports.LTX23_FPS = [24, 25, 48, 50];
+    exports.LTX23_DEFAULT_FPS = 25;
+    exports.LTX23_FAST_SHORT_MAX_SECONDS = 10;
+    exports.LTX23_ENDPOINTS = {
+      "fal-ai/ltx-2.3/image-to-video": "ltx-video",
+      "fal-ai/ltx-2.3/image-to-video/fast": "ltx-video-fast"
+    };
+    var isLtx23VideoModel = (modelId) => modelId === "ltx-video" || modelId === "ltx-video-fast";
+    exports.isLtx23VideoModel = isLtx23VideoModel;
+    var TIER_ALIASES = { "0.5K": "1080p", "1K": "1080p", "2K": "1440p", "4K": "2160p", "4k": "2160p" };
+    var isSet = (v) => v !== void 0 && v !== null && v !== "";
+    var integer = (v) => {
+      if (typeof v === "number")
+        return Number.isInteger(v) ? v : null;
+      return typeof v === "string" && /^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : null;
+    };
+    var ltx23Tier = (v) => {
+      if (typeof v !== "string")
+        return null;
+      const value = v.trim();
+      const lower = value.toLowerCase();
+      return lower === "1080p" || lower === "1440p" || lower === "2160p" ? lower : TIER_ALIASES[value] ?? "1080p";
+    };
+    exports.ltx23Tier = ltx23Tier;
+    var ltx23DurationsFor = (modelId, settings) => {
+      if (modelId !== "ltx-video-fast")
+        return null;
+      const longAllowed = (!isSet(settings.resolution) || (0, exports.ltx23Tier)(settings.resolution) === "1080p") && (!isSet(settings.fps) || integer(settings.fps) === exports.LTX23_DEFAULT_FPS);
+      return longAllowed ? exports.LTX23_FAST_DURATIONS : exports.LTX23_FAST_DURATIONS.filter((d) => d <= exports.LTX23_FAST_SHORT_MAX_SECONDS);
+    };
+    exports.ltx23DurationsFor = ltx23DurationsFor;
+    var applyLtx23Settings = (modelId, input) => {
+      if (!(0, exports.isLtx23VideoModel)(modelId))
+        return null;
+      const pro = modelId === "ltx-video";
+      const name = pro ? "LTX 2.3 Video Pro" : "LTX 2.3 Video Fast";
+      const read = { duration: input.duration, fps: input.fps, resolution: input.resolution };
+      delete input.duration;
+      delete input.fps;
+      delete input.resolution;
+      if (isSet(read.duration)) {
+        const duration = integer(read.duration);
+        if (duration === null || !(pro ? exports.LTX23_PRO_DURATIONS : exports.LTX23_FAST_DURATIONS).includes(duration)) {
+          return pro ? "LTX 2.3 Video Pro rend 6, 8 ou 10 secondes : choisis une de ces dur\xE9es." : "LTX 2.3 Video Fast rend 6 \xE0 20 secondes, par pas de 2 : choisis une de ces dur\xE9es.";
+        }
+        input.duration = duration;
+      }
+      if (isSet(read.fps)) {
+        const fps = integer(read.fps);
+        if (fps === null || !exports.LTX23_FPS.includes(fps))
+          return `${name} accepte 24, 25, 48 ou 50 images par seconde.`;
+        input.fps = fps;
+      }
+      if (isSet(read.resolution)) {
+        const resolution = (0, exports.ltx23Tier)(read.resolution);
+        if (resolution === null)
+          return `${name} accepte le 1080p, le 1440p ou le 2160p.`;
+        input.resolution = resolution;
+      }
+      const crossed = (0, exports.ltx23DurationsFor)(modelId, input);
+      if (crossed && input.duration !== void 0 && !crossed.includes(input.duration)) {
+        return `${name} au-del\xE0 de 10 secondes : seulement en 1080p et \xE0 25 images par seconde.`;
+      }
+      return null;
+    };
+    exports.applyLtx23Settings = applyLtx23Settings;
   }
 });
 
@@ -2640,6 +2717,9 @@ var require_measuredVideoDimensions = __commonJS({
     var longSideOf = (d) => Math.max(d.width, d.height);
     exports.longSideOf = longSideOf;
     exports.DIMENSION_PRICED_VIDEO_MODELS = {
+      "ltx-25-compositing-video": { label: "LTX 2.5 Compositing", endpoints: ["lightricks/ltx-2.5/compositing"] },
+      "ltx-25-shot-edit-video": { label: "LTX 2.5 Shot Edit", endpoints: ["lightricks/ltx-2.5/shot-edit"] },
+      "ltx-25-hdr-video": { label: "LTX 2.5 HDR", endpoints: ["lightricks/ltx-2.5/hdr"] },
       "ltx-25-alpha-gen-video": { label: "LTX 2.5 Alpha Gen", endpoints: ["lightricks/ltx-2.5/alpha-gen"] },
       "flashvsr-plus-video": { label: "FlashVSR+", endpoints: ["openimaginglab/flashvsr-plus"] }
     };
@@ -2715,6 +2795,89 @@ var require_measuredVideoDimensions = __commonJS({
       const err = new Error(message);
       err.code = "failed-precondition";
       return err;
+    }
+  }
+});
+
+// ../packages/workflow-contracts/dist/ltx25Finishing.js
+var require_ltx25Finishing = __commonJS({
+  "../packages/workflow-contracts/dist/ltx25Finishing.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.HDR_COLORSPACES = exports.isLtxFinishingModel = exports.LTX_FINISHING = void 0;
+    exports.ltxFinishingCredits = ltxFinishingCredits;
+    exports.ltxFinishingRefusal = ltxFinishingRefusal;
+    exports.buildLtxFinishingRequest = buildLtxFinishingRequest;
+    var measuredVideoDimensions_1 = require_measuredVideoDimensions();
+    exports.LTX_FINISHING = {
+      "ltx-25-compositing-video": { label: "LTX 2.5 Compositing", endpoint: "lightricks/ltx-2.5/compositing", maxSeconds: 20 },
+      "ltx-25-shot-edit-video": { label: "LTX 2.5 Shot Edit", endpoint: "lightricks/ltx-2.5/shot-edit", maxSeconds: 13 },
+      "ltx-25-hdr-video": { label: "LTX 2.5 HDR", endpoint: "lightricks/ltx-2.5/hdr", maxSeconds: 30 }
+    };
+    var isLtxFinishingModel = (id) => Object.prototype.hasOwnProperty.call(exports.LTX_FINISHING, id);
+    exports.isLtxFinishingModel = isLtxFinishingModel;
+    exports.HDR_COLORSPACES = ["acescg", "acescct", "srgb_linear", "aces2065-1"];
+    function ltxFinishingCredits(id, inputs) {
+      const d = (0, measuredVideoDimensions_1.readMeasuredVideoDimensions)(inputs.inputVideoDimensions);
+      const side = d ? (0, measuredVideoDimensions_1.shortSideOf)(d) : Infinity;
+      const pixels = d ? d.width * d.height : Infinity;
+      let rate;
+      switch (id) {
+        case "ltx-25-compositing-video":
+          rate = side <= 720 ? 20 : side <= 1080 ? 40 : side <= 1440 ? 80 : 160;
+          break;
+        case "ltx-25-shot-edit-video":
+          rate = side <= 720 ? 12 : 17;
+          break;
+        case "ltx-25-hdr-video":
+          rate = pixels <= 2073600 ? 20 : pixels <= 3686400 ? 40 : 80;
+          break;
+      }
+      return rate * (0, measuredVideoDimensions_1.billedWholeSeconds)((0, measuredVideoDimensions_1.measuredPositiveSeconds)(inputs.inputVideoSeconds) ?? exports.LTX_FINISHING[id].maxSeconds);
+    }
+    function ltxFinishingRefusal(id, measured, keyframeTime = 0) {
+      const d = (0, measuredVideoDimensions_1.readMeasuredVideoDimensions)(measured.inputVideoDimensions);
+      const seconds = (0, measuredVideoDimensions_1.measuredPositiveSeconds)(measured.inputVideoSeconds);
+      const { label, maxSeconds } = exports.LTX_FINISHING[id];
+      if (!d || !seconds)
+        return (0, measuredVideoDimensions_1.unmeasuredDimensionsMessage)(label);
+      if (seconds > maxSeconds)
+        return `${label} accepte au plus ${maxSeconds} s de vid\xE9o.`;
+      if (id === "ltx-25-shot-edit-video" && Number(keyframeTime) >= seconds)
+        return "Choisis un instant ant\xE9rieur \xE0 la fin de la vid\xE9o.";
+      const side = (0, measuredVideoDimensions_1.shortSideOf)(d);
+      const long = (0, measuredVideoDimensions_1.longSideOf)(d);
+      if (id === "ltx-25-shot-edit-video" && (d.frames > 241 || long > 1920 || side > 1080))
+        return "Shot Edit accepte au plus 241 images et une vid\xE9o de 1920 \xD7 1080 (ou portrait).";
+      if (id === "ltx-25-compositing-video") {
+        const cap = side <= 720 ? 1689 : side <= 1080 ? 761 : side <= 1440 ? 417 : 185;
+        if (long < 448 || long > 3840 || side < 256 || side > 2176 || d.frames > cap)
+          return "La taille ou le nombre d\u2019images de cette vid\xE9o d\xE9passe les limites de Compositing.";
+      }
+      return null;
+    }
+    function buildLtxFinishingRequest(id, params) {
+      const d = params.dynamicInputs ?? {};
+      const video = (0, measuredVideoDimensions_1.firstVideoUrlOf)(d.video_url, d.video_urls, d.video);
+      if (!video)
+        throw (0, measuredVideoDimensions_1.dimensionPricedRefusal)("Ajoute une vid\xE9o source.");
+      const input = { video_url: video, enable_safety_checker: true };
+      if (id === "ltx-25-hdr-video") {
+        input.output_colorspace = exports.HDR_COLORSPACES.find((v) => v === d.output_colorspace) ?? "acescg";
+      }
+      if (id === "ltx-25-shot-edit-video") {
+        const image = (0, measuredVideoDimensions_1.firstVideoUrlOf)(params.imageUrls, d.image_url, d.image);
+        if (!params.prompt?.trim() || !image)
+          throw (0, measuredVideoDimensions_1.dimensionPricedRefusal)("Ajoute une image cl\xE9 retouch\xE9e et d\xE9cris le changement.");
+        const time = Number(d.keyframe_time ?? 0);
+        if (!Number.isFinite(time) || time < 0 || time >= exports.LTX_FINISHING[id].maxSeconds)
+          throw (0, measuredVideoDimensions_1.dimensionPricedRefusal)("Choisis un instant dans la vid\xE9o.");
+        input.keyframes = [{ image_url: image, time }];
+        input.prompt = params.prompt;
+        const strength = Number(d.effect_strength ?? 1);
+        input.effect_strength = Number.isFinite(strength) ? Math.min(1.5, Math.max(0.5, strength)) : 1;
+      }
+      return { falModelId: exports.LTX_FINISHING[id].endpoint, input };
     }
   }
 });
@@ -4371,7 +4534,7 @@ var require_higgsfieldDiscounts = __commonJS({
   "../packages/workflow-contracts/dist/higgsfieldDiscounts.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.setVerifiedHiggsfieldCostFactor = exports.higgsfieldCostFactor = exports.deployedHiggsfieldCostFactor = exports.HIGGSFIELD_DEPLOYED_DISCOUNT_PERCENT = void 0;
+    exports.soulIdTrainingCredits = exports.SOUL_ID_TRAINING_BASE_CREDITS = exports.SOUL_ID_TRAINING_USD = exports.setWatchedHiggsfieldCostFactors = exports.higgsfieldWatchFactor = exports.HIGGSFIELD_WATCH_MAX_FACTOR = exports.higgsfieldWatchedFamilyOf = exports.HIGGSFIELD_WATCHED_MODEL_FAMILIES = exports.HIGGSFIELD_WATCHED_FAMILY_KEYS = exports.setVerifiedHiggsfieldCostFactor = exports.higgsfieldCostFactor = exports.deployedHiggsfieldCostFactor = exports.HIGGSFIELD_DEPLOYED_DISCOUNT_PERCENT = void 0;
     exports.HIGGSFIELD_DEPLOYED_DISCOUNT_PERCENT = {
       genjutsu: 0,
       "genjutsu-light": 0,
@@ -4383,7 +4546,8 @@ var require_higgsfieldDiscounts = __commonJS({
     var higgsfieldCostFactor = (family) => {
       const verified = verifiedFactors.get(family);
       const deployed = (0, exports.deployedHiggsfieldCostFactor)(family);
-      return verified === void 0 ? deployed : Math.max(deployed, verified);
+      const atLaunch = verified === void 0 ? deployed : Math.max(deployed, verified);
+      return Math.max(atLaunch, (0, exports.higgsfieldWatchFactor)(family));
     };
     exports.higgsfieldCostFactor = higgsfieldCostFactor;
     var setVerifiedHiggsfieldCostFactor = (family, factor) => {
@@ -4395,6 +4559,55 @@ var require_higgsfieldDiscounts = __commonJS({
         verifiedFactors.set(family, factor);
     };
     exports.setVerifiedHiggsfieldCostFactor = setVerifiedHiggsfieldCostFactor;
+    exports.HIGGSFIELD_WATCHED_FAMILY_KEYS = [
+      "genjutsu",
+      "genjutsu-light",
+      "marketing-studio-image",
+      "seedance-2-5",
+      "cinema-studio-4",
+      "soul-2",
+      "soul-cinema",
+      // BV-656 : création d'un Soul ID (`higgsfield:soul-id-training`, hors grille média).
+      "soul-id"
+    ];
+    exports.HIGGSFIELD_WATCHED_MODEL_FAMILIES = {
+      "bytedance-seedance-2-5": "seedance-2-5",
+      "higgsfield-genjutsu-motion-transfer": "genjutsu",
+      "higgsfield-genjutsu-object-swap": "genjutsu",
+      "higgsfield-genjutsu-light-motion-transfer": "genjutsu-light",
+      "higgsfield-genjutsu-light-object-swap": "genjutsu-light",
+      "higgsfield-cinema-studio-4": "cinema-studio-4",
+      "higgsfield-marketing-studio-image": "marketing-studio-image",
+      "soul-2": "soul-2",
+      "soul-cinema": "soul-cinema"
+    };
+    var higgsfieldWatchedFamilyOf = (modelId) => Object.prototype.hasOwnProperty.call(exports.HIGGSFIELD_WATCHED_MODEL_FAMILIES, modelId) ? exports.HIGGSFIELD_WATCHED_MODEL_FAMILIES[modelId] : void 0;
+    exports.higgsfieldWatchedFamilyOf = higgsfieldWatchedFamilyOf;
+    exports.HIGGSFIELD_WATCH_MAX_FACTOR = 10;
+    var watchedFactors = /* @__PURE__ */ new Map();
+    var higgsfieldWatchFactor = (family) => watchedFactors.get(family) ?? 1;
+    exports.higgsfieldWatchFactor = higgsfieldWatchFactor;
+    var setWatchedHiggsfieldCostFactors = (factors) => {
+      watchedFactors.clear();
+      if (!factors || typeof factors !== "object" || Array.isArray(factors))
+        return [];
+      const kept = [];
+      for (const family of exports.HIGGSFIELD_WATCHED_FAMILY_KEYS) {
+        const raw = factors[family];
+        if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 1)
+          continue;
+        if (raw > 1) {
+          watchedFactors.set(family, Math.min(raw, exports.HIGGSFIELD_WATCH_MAX_FACTOR));
+          kept.push(family);
+        }
+      }
+      return kept;
+    };
+    exports.setWatchedHiggsfieldCostFactors = setWatchedHiggsfieldCostFactors;
+    exports.SOUL_ID_TRAINING_USD = 2.5;
+    exports.SOUL_ID_TRAINING_BASE_CREDITS = 300;
+    var soulIdTrainingCredits = () => Math.ceil(exports.SOUL_ID_TRAINING_BASE_CREDITS * (0, exports.higgsfieldWatchFactor)("soul-id") - 1e-9);
+    exports.soulIdTrainingCredits = soulIdTrainingCredits;
   }
 });
 
@@ -5272,7 +5485,7 @@ var require_seedance25 = __commonJS({
   "../packages/workflow-contracts/dist/seedance25.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.SEEDANCE25_MAX_DURATION = exports.SEEDANCE25_MAX_INPUT_VIDEO_SECONDS = exports.SEEDANCE25_USD_PER_SECOND = exports.SEEDANCE25_MAX_REF_FILES = exports.SEEDANCE25_MAX_REF_AUDIOS = exports.SEEDANCE25_MAX_REF_VIDEOS = exports.SEEDANCE25_MAX_REF_IMAGES = exports.SEEDANCE25_DEFAULT_ASPECT = exports.SEEDANCE25_DEFAULT_DURATION = exports.SEEDANCE25_DEFAULT_RESOLUTION = exports.SEEDANCE25_ENDPOINTS = exports.SEEDANCE25_DURATIONS = exports.SEEDANCE25_ASPECTS = exports.SEEDANCE25_RESOLUTIONS = void 0;
+    exports.SEEDANCE25_MAX_DURATION = exports.SEEDANCE25_MAX_INPUT_VIDEO_SECONDS = exports.SEEDANCE25_HIGGSFIELD_USD_PER_OUTPUT_SECOND = exports.SEEDANCE25_USD_PER_SECOND = exports.SEEDANCE25_MAX_REF_FILES = exports.SEEDANCE25_MAX_REF_AUDIOS = exports.SEEDANCE25_MAX_REF_VIDEOS = exports.SEEDANCE25_MAX_REF_IMAGES = exports.SEEDANCE25_DEFAULT_ASPECT = exports.SEEDANCE25_DEFAULT_DURATION = exports.SEEDANCE25_DEFAULT_RESOLUTION = exports.SEEDANCE25_ENDPOINTS = exports.SEEDANCE25_DURATIONS = exports.SEEDANCE25_ASPECTS = exports.SEEDANCE25_RESOLUTIONS = void 0;
     exports.normalizeSeedance25Resolution = normalizeSeedance25Resolution;
     exports.normalizeSeedance25Duration = normalizeSeedance25Duration;
     exports.seedance25SentDuration = seedance25SentDuration;
@@ -5282,6 +5495,7 @@ var require_seedance25 = __commonJS({
     exports.seedance25CreditCost = seedance25CreditCost;
     exports.buildSeedance25FalRequest = buildSeedance25FalRequest;
     exports.buildSeedance25KieInput = buildSeedance25KieInput;
+    var higgsfieldDiscounts_1 = require_higgsfieldDiscounts();
     exports.SEEDANCE25_RESOLUTIONS = ["720p", "480p", "1080p"];
     exports.SEEDANCE25_ASPECTS = ["auto", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
     exports.SEEDANCE25_DURATIONS = Array.from({ length: 27 }, (_, i) => i + 4);
@@ -5394,6 +5608,10 @@ var require_seedance25 = __commonJS({
       "720p": 0.473,
       "1080p": 1.164
     };
+    exports.SEEDANCE25_HIGGSFIELD_USD_PER_OUTPUT_SECOND = {
+      noVideo: { "480p": 0.1177, "720p": 0.2647, "1080p": 0.6518 },
+      withVideo: { "480p": 0.1387, "720p": 0.3264, "1080p": 0.7858 }
+    };
     exports.SEEDANCE25_MAX_INPUT_VIDEO_SECONDS = 30.2;
     exports.SEEDANCE25_MAX_DURATION = 30;
     function seedance25LegacyCreditCost(params) {
@@ -5420,7 +5638,10 @@ var require_seedance25 = __commonJS({
       }
       const usd = exports.SEEDANCE25_USD_PER_SECOND[resolution] * (video ? (inputSeconds + outputSeconds) * HIGGSFIELD_VIDEO_INPUT_RATE_MULTIPLIER : outputSeconds);
       const credits = Math.ceil(Math.round(usd * 100 * 1e6) / 1e6);
-      return Math.max(seedance25LegacyCreditCost(params), credits);
+      const higgsfieldSeconds = Math.ceil(video && params.outputFollowsSource ? Math.max(outputSeconds, measured ?? exports.SEEDANCE25_MAX_INPUT_VIDEO_SECONDS) : outputSeconds);
+      const higgsfieldUsd = exports.SEEDANCE25_HIGGSFIELD_USD_PER_OUTPUT_SECOND[video ? "withVideo" : "noVideo"][resolution] * higgsfieldSeconds * (0, higgsfieldDiscounts_1.higgsfieldWatchFactor)("seedance-2-5");
+      const higgsfieldFloor = Math.ceil(Math.round(higgsfieldUsd * 100 * 1e6) / 1e6);
+      return Math.max(seedance25LegacyCreditCost(params), credits, higgsfieldFloor);
     }
     function resolveI2vFrames(params) {
       const { imageUrls = [], dynamicInputs = {} } = params;
@@ -10924,6 +11145,43 @@ var require_flux3Image = __commonJS({
   }
 });
 
+// ../packages/workflow-contracts/dist/flux31Image.js
+var require_flux31Image = __commonJS({
+  "../packages/workflow-contracts/dist/flux31Image.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.flux31Credits = exports.isFlux31Endpoint = exports.FLUX31_ENDPOINTS = void 0;
+    exports.flux31Resolution = flux31Resolution;
+    exports.buildFlux31Request = buildFlux31Request;
+    var flux3Image_1 = require_flux3Image();
+    exports.FLUX31_ENDPOINTS = {
+      "flux-3-1-image": "blackforestlabs/flux-3.1/edit-image",
+      "flux-3-1-image-t2i": "blackforestlabs/flux-3.1/text-to-image",
+      "flux-3-1-fast": "blackforestlabs/flux-3.1/fast/edit-image",
+      "flux-3-1-fast-t2i": "blackforestlabs/flux-3.1/fast/text-to-image"
+    };
+    var isFlux31Endpoint = (endpoint) => Object.values(exports.FLUX31_ENDPOINTS).includes(endpoint);
+    exports.isFlux31Endpoint = isFlux31Endpoint;
+    function flux31Resolution(value) {
+      const size = String(value ?? "").toLowerCase();
+      return size === "2k" || size === "4k" ? size : "1k";
+    }
+    var flux31Credits = (fast, value) => {
+      const prices = fast ? { "1k": 2, "2k": 4, "4k": 11 } : { "1k": 3, "2k": 6, "4k": 28 };
+      return prices[flux31Resolution(value)];
+    };
+    exports.flux31Credits = flux31Credits;
+    function buildFlux31Request(model, params) {
+      const { input } = (0, flux3Image_1.buildFlux3ImageFalRequest)({
+        ...params,
+        resolution: flux31Resolution(params.resolution),
+        edit: !model.endsWith("-t2i")
+      });
+      return { falModelId: exports.FLUX31_ENDPOINTS[model], input };
+    }
+  }
+});
+
 // ../packages/workflow-contracts/dist/nanoBanana21.js
 var require_nanoBanana21 = __commonJS({
   "../packages/workflow-contracts/dist/nanoBanana21.js"(exports) {
@@ -12989,6 +13247,12 @@ var require_recraftV41 = __commonJS({
         vector: false,
         displayName: "Recraft V4.1 Flash"
       },
+      "recraft-v4.1-flash-v2": {
+        endpoint: "recraft/v4.1/flash/v2/text-to-image",
+        credits: 1,
+        vector: false,
+        displayName: "Recraft V4.1 Flash V2"
+      },
       "recraft-v4.1-utility": {
         endpoint: "fal-ai/recraft/v4.1/utility/text-to-image",
         credits: 4,
@@ -13351,15 +13615,933 @@ var require_grokVideo = __commonJS({
   }
 });
 
+// ../packages/workflow-contracts/dist/minimaxSystemVoices.js
+var require_minimaxSystemVoices = __commonJS({
+  "../packages/workflow-contracts/dist/minimaxSystemVoices.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.MINIMAX_SYSTEM_VOICES = void 0;
+    exports.MINIMAX_SYSTEM_VOICES = [
+      ["English_expressive_narrator", "Expressive Narrator", "en"],
+      ["English_radiant_girl", "Radiant Girl", "en"],
+      ["English_magnetic_voiced_man", "Magnetic-voiced Male", "en"],
+      ["English_compelling_lady1", "Compelling Lady", "en"],
+      ["English_Aussie_Bloke", "Aussie Bloke", "en"],
+      ["English_captivating_female1", "Captivating Female", "en"],
+      ["English_Upbeat_Woman", "Upbeat Woman", "en"],
+      ["English_Trustworth_Man", "Trustworthy Man", "en"],
+      ["English_CalmWoman", "Calm Woman", "en"],
+      ["English_UpsetGirl", "Upset Girl", "en"],
+      ["English_Gentle-voiced_man", "Gentle-voiced Man", "en"],
+      ["English_Diligent_Man", "Diligent Man", "en"],
+      ["English_Graceful_Lady", "Graceful Lady", "en"],
+      ["English_ReservedYoungMan", "Reserved Young Man", "en"],
+      ["English_PlayfulGirl", "Playful Girl", "en"],
+      ["English_ManWithDeepVoice", "Man With Deep Voice", "en"],
+      ["English_MaturePartner", "Mature Partner", "en"],
+      ["English_FriendlyPerson", "Friendly Guy", "en"],
+      ["English_MatureBoss", "Bossy Lady", "en"],
+      ["English_Debator", "Male Debater", "en"],
+      ["English_LovelyGirl", "Lovely Girl", "en"],
+      ["English_Steadymentor", "Reliable Man", "en"],
+      ["English_Deep-VoicedGentleman", "Deep-voiced Gentleman", "en"],
+      ["English_Wiselady", "Wise Lady", "en"],
+      ["English_CaptivatingStoryteller", "Captivating Storyteller", "en"],
+      ["English_DecentYoungMan", "Decent Young Man", "en"],
+      ["English_SentimentalLady", "Sentimental Lady", "en"],
+      ["English_ImposingManner", "Imposing Queen", "en"],
+      ["English_SadTeen", "Teen Boy", "en"],
+      ["English_PassionateWarrior", "Passionate Warrior", "en"],
+      ["English_WiseScholar", "Wise Scholar", "en"],
+      ["English_Soft-spokenGirl", "Soft-Spoken Girl", "en"],
+      ["English_SereneWoman", "Serene Woman", "en"],
+      ["English_ConfidentWoman", "Confident Woman", "en"],
+      ["English_PatientMan", "Patient Man", "en"],
+      ["English_Comedian", "Comedian", "en"],
+      ["English_BossyLeader", "Bossy Leader", "en"],
+      ["English_Strong-WilledBoy", "Strong-Willed Boy", "en"],
+      ["English_StressedLady", "Stressed Lady", "en"],
+      ["English_AssertiveQueen", "Assertive Queen", "en"],
+      ["English_AnimeCharacter", "Female Narrator", "en"],
+      ["English_Jovialman", "Jovial Man", "en"],
+      ["English_WhimsicalGirl", "Whimsical Girl", "en"],
+      ["English_Kind-heartedGirl", "Kind-Hearted Girl", "en"],
+      ["Chinese (Mandarin)_Reliable_Executive", "Reliable Executive", "zh"],
+      ["Chinese (Mandarin)_News_Anchor", "News Anchor", "zh"],
+      ["Chinese (Mandarin)_Unrestrained_Young_Man", "Unrestrained Young Man", "zh"],
+      ["Chinese (Mandarin)_Mature_Woman", "Mature Woman", "zh"],
+      ["Arrogant_Miss", "Arrogant Miss", "zh"],
+      ["Robot_Armor", "Robot Armor", "zh"],
+      ["Chinese (Mandarin)_Kind-hearted_Antie", "Kind-hearted Antie", "zh"],
+      ["Chinese (Mandarin)_HK_Flight_Attendant", "HK Flight Attendant", "zh"],
+      ["Chinese (Mandarin)_Humorous_Elder", "Humorous Elder", "zh"],
+      ["Chinese (Mandarin)_Gentleman", "Gentleman", "zh"],
+      ["Chinese (Mandarin)_Warm_Bestie", "Warm Bestie", "zh"],
+      ["Chinese (Mandarin)_Stubborn_Friend", "Stubborn Friend", "zh"],
+      ["Chinese (Mandarin)_Sweet_Lady", "Sweet Lady", "zh"],
+      ["Chinese (Mandarin)_Southern_Young_Man", "Southern Young Man", "zh"],
+      ["Chinese (Mandarin)_Wise_Women", "Wise Women", "zh"],
+      ["Chinese (Mandarin)_Gentle_Youth", "Gentle Youth", "zh"],
+      ["Chinese (Mandarin)_Warm_Girl", "Warm Girl", "zh"],
+      ["Chinese (Mandarin)_Male_Announcer", "Male Announcer", "zh"],
+      ["Chinese (Mandarin)_Kind-hearted_Elder", "Kind-hearted Elder", "zh"],
+      ["Chinese (Mandarin)_Cute_Spirit", "Cute Spirit", "zh"],
+      ["Chinese (Mandarin)_Radio_Host", "Radio Host", "zh"],
+      ["Chinese (Mandarin)_Lyrical_Voice", "Lyrical Voice", "zh"],
+      ["Chinese (Mandarin)_Straightforward_Boy", "Straightforward Boy", "zh"],
+      ["Chinese (Mandarin)_Sincere_Adult", "Sincere Adult", "zh"],
+      ["Chinese (Mandarin)_Gentle_Senior", "Gentle Senior", "zh"],
+      ["Chinese (Mandarin)_Crisp_Girl", "Crisp Girl", "zh"],
+      ["Chinese (Mandarin)_Pure-hearted_Boy", "Pure-hearted Boy", "zh"],
+      ["Chinese (Mandarin)_Soft_Girl", "Soft Girl", "zh"],
+      ["Chinese (Mandarin)_IntellectualGirl", "Intellectual Girl", "zh"],
+      ["Chinese (Mandarin)_Warm_HeartedGirl", "Warm-hearted Girl", "zh"],
+      ["Chinese (Mandarin)_Laid_BackGirl", "Laid-back Girl", "zh"],
+      ["Chinese (Mandarin)_ExplorativeGirl", "Explorative Girl", "zh"],
+      ["Chinese (Mandarin)_Warm-HeartedAunt", "Warm-hearted Aunt", "zh"],
+      ["Chinese (Mandarin)_BashfulGirl", "Bashful Girl", "zh"],
+      ["Japanese_IntellectualSenior", "Intellectual Senior", "ja"],
+      ["Japanese_DecisivePrincess", "Decisive Princess", "ja"],
+      ["Japanese_LoyalKnight", "Loyal Knight", "ja"],
+      ["Japanese_DominantMan", "Dominant Man", "ja"],
+      ["Japanese_SeriousCommander", "Serious Commander", "ja"],
+      ["Japanese_ColdQueen", "Cold Queen", "ja"],
+      ["Japanese_DependableWoman", "Dependable Woman", "ja"],
+      ["Japanese_GentleButler", "Gentle Butler", "ja"],
+      ["Japanese_KindLady", "Kind Lady", "ja"],
+      ["Japanese_CalmLady", "Calm Lady", "ja"],
+      ["Japanese_OptimisticYouth", "Optimistic Youth", "ja"],
+      ["Japanese_GenerousIzakayaOwner", "Generous Izakaya Owner", "ja"],
+      ["Japanese_SportyStudent", "Sporty Student", "ja"],
+      ["Japanese_InnocentBoy", "Innocent Boy", "ja"],
+      ["Japanese_GracefulMaiden", "Graceful Maiden", "ja"],
+      ["Cantonese_GentleLady", "Gentle Lady", "yue"],
+      ["Cantonese_CuteGirl", "Cute Girl", "yue"],
+      ["Cantonese_KindWoman", "Kind Woman", "yue"],
+      ["Korean_AirheadedGirl", "Airheaded Girl", "ko"],
+      ["Korean_AthleticGirl", "Athletic Girl", "ko"],
+      ["Korean_AthleticStudent", "Athletic Student", "ko"],
+      ["Korean_BraveAdventurer", "Brave Adventurer", "ko"],
+      ["Korean_BraveFemaleWarrior", "Brave Female Warrior", "ko"],
+      ["Korean_BraveYouth", "Brave Youth", "ko"],
+      ["Korean_CalmGentleman", "Calm Gentleman", "ko"],
+      ["Korean_CalmLady", "Calm Lady", "ko"],
+      ["Korean_CaringWoman", "Caring Woman", "ko"],
+      ["Korean_CharmingElderSister", "Charming Elder Sister", "ko"],
+      ["Korean_CharmingSister", "Charming Sister", "ko"],
+      ["Korean_CheerfulBoyfriend", "Cheerful Boyfriend", "ko"],
+      ["Korean_CheerfulCoolJunior", "Cheerful Cool Junior", "ko"],
+      ["Korean_CheerfulLittleSister", "Cheerful Little Sister", "ko"],
+      ["Korean_ChildhoodFriendGirl", "Childhood Friend Girl", "ko"],
+      ["Korean_CockyGuy", "Cocky Guy", "ko"],
+      ["Korean_ColdGirl", "Cold Girl", "ko"],
+      ["Korean_ColdYoungMan", "Cold Young Man", "ko"],
+      ["Korean_ConfidentBoss", "Confident Boss", "ko"],
+      ["Korean_ConsiderateSenior", "Considerate Senior", "ko"],
+      ["Korean_DecisiveQueen", "Decisive Queen", "ko"],
+      ["Korean_DominantMan", "Dominant Man", "ko"],
+      ["Korean_ElegantPrincess", "Elegant Princess", "ko"],
+      ["Korean_EnchantingSister", "Enchanting Sister", "ko"],
+      ["Korean_EnthusiasticTeen", "Enthusiastic Teen", "ko"],
+      ["Korean_FriendlyBigSister", "Friendly Big Sister", "ko"],
+      ["Korean_GentleBoss", "Gentle Boss", "ko"],
+      ["Korean_GentleWoman", "Gentle Woman", "ko"],
+      ["Korean_HaughtyLady", "Haughty Lady", "ko"],
+      ["Korean_InnocentBoy", "Innocent Boy", "ko"],
+      ["Korean_IntellectualMan", "Intellectual Man", "ko"],
+      ["Korean_IntellectualSenior", "Intellectual Senior", "ko"],
+      ["Korean_LonelyWarrior", "Lonely Warrior", "ko"],
+      ["Korean_MatureLady", "Mature Lady", "ko"],
+      ["Korean_MysteriousGirl", "Mysterious Girl", "ko"],
+      ["Korean_OptimisticYouth", "Optimistic Youth", "ko"],
+      ["Korean_PlayboyCharmer", "Playboy Charmer", "ko"],
+      ["Korean_PossessiveMan", "Possessive Man", "ko"],
+      ["Korean_QuirkyGirl", "Quirky Girl", "ko"],
+      ["Korean_ReliableSister", "Reliable Sister", "ko"],
+      ["Korean_ReliableYouth", "Reliable Youth", "ko"],
+      ["Korean_SassyGirl", "Sassy Girl", "ko"],
+      ["Korean_ShyGirl", "Shy Girl", "ko"],
+      ["Korean_SoothingLady", "Soothing Lady", "ko"],
+      ["Korean_StrictBoss", "Strict Boss", "ko"],
+      ["Korean_SweetGirl", "Sweet Girl", "ko"],
+      ["Korean_ThoughtfulWoman", "Thoughtful Woman", "ko"],
+      ["Korean_WiseElf", "Wise Elf", "ko"],
+      ["Korean_WiseTeacher", "Wise Teacher", "ko"],
+      ["Spanish_SereneWoman", "Serene Woman", "es"],
+      ["Spanish_MaturePartner", "Mature Partner", "es"],
+      ["Spanish_CaptivatingStoryteller", "Captivating Storyteller", "es"],
+      ["Spanish_Narrator", "Narrator", "es"],
+      ["Spanish_WiseScholar", "Wise Scholar", "es"],
+      ["Spanish_Kind-heartedGirl", "Kind-hearted Girl", "es"],
+      ["Spanish_DeterminedManager", "Determined Manager", "es"],
+      ["Spanish_BossyLeader", "Bossy Leader", "es"],
+      ["Spanish_ReservedYoungMan", "Reserved Young Man", "es"],
+      ["Spanish_ConfidentWoman", "Confident Woman", "es"],
+      ["Spanish_ThoughtfulMan", "Thoughtful Man", "es"],
+      ["Spanish_Strong-WilledBoy", "Strong-willed Boy", "es"],
+      ["Spanish_SophisticatedLady", "Sophisticated Lady", "es"],
+      ["Spanish_RationalMan", "Rational Man", "es"],
+      ["Spanish_AnimeCharacter", "Anime Character", "es"],
+      ["Spanish_Deep-tonedMan", "Deep-toned Man", "es"],
+      ["Spanish_Fussyhostess", "Fussy hostess", "es"],
+      ["Spanish_SincereTeen", "Sincere Teen", "es"],
+      ["Spanish_FrankLady", "Frank Lady", "es"],
+      ["Spanish_Comedian", "Comedian", "es"],
+      ["Spanish_Debator", "Debator", "es"],
+      ["Spanish_ToughBoss", "Tough Boss", "es"],
+      ["Spanish_Wiselady", "Wise Lady", "es"],
+      ["Spanish_Steadymentor", "Steady Mentor", "es"],
+      ["Spanish_Jovialman", "Jovial Man", "es"],
+      ["Spanish_SantaClaus", "Santa Claus", "es"],
+      ["Spanish_Rudolph", "Rudolph", "es"],
+      ["Spanish_Intonategirl", "Intonate Girl", "es"],
+      ["Spanish_Arnold", "Arnold", "es"],
+      ["Spanish_Ghost", "Ghost", "es"],
+      ["Spanish_HumorousElder", "Humorous Elder", "es"],
+      ["Spanish_EnergeticBoy", "Energetic Boy", "es"],
+      ["Spanish_WhimsicalGirl", "Whimsical Girl", "es"],
+      ["Spanish_StrictBoss", "Strict Boss", "es"],
+      ["Spanish_ReliableMan", "Reliable Man", "es"],
+      ["Spanish_SereneElder", "Serene Elder", "es"],
+      ["Spanish_AngryMan", "Angry Man", "es"],
+      ["Spanish_AssertiveQueen", "Assertive Queen", "es"],
+      ["Spanish_CaringGirlfriend", "Caring Girlfriend", "es"],
+      ["Spanish_PowerfulSoldier", "Powerful Soldier", "es"],
+      ["Spanish_PassionateWarrior", "Passionate Warrior", "es"],
+      ["Spanish_ChattyGirl", "Chatty Girl", "es"],
+      ["Spanish_RomanticHusband", "Romantic Husband", "es"],
+      ["Spanish_CompellingGirl", "Compelling Girl", "es"],
+      ["Spanish_PowerfulVeteran", "Powerful Veteran", "es"],
+      ["Spanish_SensibleManager", "Sensible Manager", "es"],
+      ["Spanish_ThoughtfulLady", "Thoughtful Lady", "es"],
+      ["Portuguese_SentimentalLady", "Sentimental Lady", "pt"],
+      ["Portuguese_BossyLeader", "Bossy Leader", "pt"],
+      ["Portuguese_Wiselady", "Wise lady", "pt"],
+      ["Portuguese_Strong-WilledBoy", "Strong-willed Boy", "pt"],
+      ["Portuguese_Deep-VoicedGentleman", "Deep-voiced Gentleman", "pt"],
+      ["Portuguese_UpsetGirl", "Upset Girl", "pt"],
+      ["Portuguese_PassionateWarrior", "Passionate Warrior", "pt"],
+      ["Portuguese_AnimeCharacter", "Anime Character", "pt"],
+      ["Portuguese_ConfidentWoman", "Confident Woman", "pt"],
+      ["Portuguese_AngryMan", "Angry Man", "pt"],
+      ["Portuguese_CaptivatingStoryteller", "Captivating Storyteller", "pt"],
+      ["Portuguese_Godfather", "Godfather", "pt"],
+      ["Portuguese_ReservedYoungMan", "Reserved Young Man", "pt"],
+      ["Portuguese_SmartYoungGirl", "Smart Young Girl", "pt"],
+      ["Portuguese_Kind-heartedGirl", "Kind-hearted Girl", "pt"],
+      ["Portuguese_Pompouslady", "Pompous lady", "pt"],
+      ["Portuguese_Grinch", "Grinch", "pt"],
+      ["Portuguese_Debator", "Debator", "pt"],
+      ["Portuguese_SweetGirl", "Sweet Girl", "pt"],
+      ["Portuguese_AttractiveGirl", "Attractive Girl", "pt"],
+      ["Portuguese_ThoughtfulMan", "Thoughtful Man", "pt"],
+      ["Portuguese_PlayfulGirl", "Playful Girl", "pt"],
+      ["Portuguese_GorgeousLady", "Gorgeous Lady", "pt"],
+      ["Portuguese_LovelyLady", "Lovely Lady", "pt"],
+      ["Portuguese_SereneWoman", "Serene Woman", "pt"],
+      ["Portuguese_SadTeen", "Sad Teen", "pt"],
+      ["Portuguese_MaturePartner", "Mature Partner", "pt"],
+      ["Portuguese_Comedian", "Comedian", "pt"],
+      ["Portuguese_NaughtySchoolgirl", "Naughty Schoolgirl", "pt"],
+      ["Portuguese_Narrator", "Narrator", "pt"],
+      ["Portuguese_ToughBoss", "Tough Boss", "pt"],
+      ["Portuguese_Fussyhostess", "Fussy hostess", "pt"],
+      ["Portuguese_Dramatist", "Dramatist", "pt"],
+      ["Portuguese_Steadymentor", "Steady Mentor", "pt"],
+      ["Portuguese_Jovialman", "Jovial Man", "pt"],
+      ["Portuguese_CharmingQueen", "Charming Queen", "pt"],
+      ["Portuguese_SantaClaus", "Santa Claus", "pt"],
+      ["Portuguese_Rudolph", "Rudolph", "pt"],
+      ["Portuguese_Arnold", "Arnold", "pt"],
+      ["Portuguese_CharmingSanta", "Charming Santa", "pt"],
+      ["Portuguese_CharmingLady", "Charming Lady", "pt"],
+      ["Portuguese_Ghost", "Ghost", "pt"],
+      ["Portuguese_HumorousElder", "Humorous Elder", "pt"],
+      ["Portuguese_CalmLeader", "Calm Leader", "pt"],
+      ["Portuguese_GentleTeacher", "Gentle Teacher", "pt"],
+      ["Portuguese_EnergeticBoy", "Energetic Boy", "pt"],
+      ["Portuguese_ReliableMan", "Reliable Man", "pt"],
+      ["Portuguese_SereneElder", "Serene Elder", "pt"],
+      ["Portuguese_GrimReaper", "Grim Reaper", "pt"],
+      ["Portuguese_AssertiveQueen", "Assertive Queen", "pt"],
+      ["Portuguese_WhimsicalGirl", "Whimsical Girl", "pt"],
+      ["Portuguese_StressedLady", "Stressed Lady", "pt"],
+      ["Portuguese_FriendlyNeighbor", "Friendly Neighbor", "pt"],
+      ["Portuguese_CaringGirlfriend", "Caring Girlfriend", "pt"],
+      ["Portuguese_PowerfulSoldier", "Powerful Soldier", "pt"],
+      ["Portuguese_FascinatingBoy", "Fascinating Boy", "pt"],
+      ["Portuguese_RomanticHusband", "Romantic Husband", "pt"],
+      ["Portuguese_StrictBoss", "Strict Boss", "pt"],
+      ["Portuguese_InspiringLady", "Inspiring Lady", "pt"],
+      ["Portuguese_PlayfulSpirit", "Playful Spirit", "pt"],
+      ["Portuguese_ElegantGirl", "Elegant Girl", "pt"],
+      ["Portuguese_CompellingGirl", "Compelling Girl", "pt"],
+      ["Portuguese_PowerfulVeteran", "Powerful Veteran", "pt"],
+      ["Portuguese_SensibleManager", "Sensible Manager", "pt"],
+      ["Portuguese_ThoughtfulLady", "Thoughtful Lady", "pt"],
+      ["Portuguese_TheatricalActor", "Theatrical Actor", "pt"],
+      ["Portuguese_FragileBoy", "Fragile Boy", "pt"],
+      ["Portuguese_ChattyGirl", "Chatty Girl", "pt"],
+      ["Portuguese_Conscientiousinstructor", "Conscientious Instructor", "pt"],
+      ["Portuguese_RationalMan", "Rational Man", "pt"],
+      ["Portuguese_WiseScholar", "Wise Scholar", "pt"],
+      ["Portuguese_FrankLady", "Frank Lady", "pt"],
+      ["Portuguese_DeterminedManager", "Determined Manager", "pt"],
+      ["French_Male_Speech_New", "Level-Headed Man", "fr"],
+      ["French_Female_News Anchor", "Patient Female Presenter", "fr"],
+      ["French_CasualMan", "Casual Man", "fr"],
+      ["French_MovieLeadFemale", "Movie Lead Female", "fr"],
+      ["French_FemaleAnchor", "Female Anchor", "fr"],
+      ["French_MaleNarrator", "Male Narrator", "fr"],
+      ["Indonesian_SweetGirl", "Sweet Girl", "id"],
+      ["Indonesian_ReservedYoungMan", "Reserved Young Man", "id"],
+      ["Indonesian_CharmingGirl", "Charming Girl", "id"],
+      ["Indonesian_CalmWoman", "Calm Woman", "id"],
+      ["Indonesian_ConfidentWoman", "Confident Woman", "id"],
+      ["Indonesian_CaringMan", "Caring Man", "id"],
+      ["Indonesian_BossyLeader", "Bossy Leader", "id"],
+      ["Indonesian_DeterminedBoy", "Determined Boy", "id"],
+      ["Indonesian_GentleGirl", "Gentle Girl", "id"],
+      ["German_FriendlyMan", "Friendly Man", "de"],
+      ["German_SweetLady", "Sweet Lady", "de"],
+      ["German_PlayfulMan", "Playful Man", "de"],
+      ["Russian_HandsomeChildhoodFriend", "Handsome Childhood Friend", "ru"],
+      ["Russian_BrightHeroine", "Bright Queen", "ru"],
+      ["Russian_AmbitiousWoman", "Ambitious Woman", "ru"],
+      ["Russian_ReliableMan", "Reliable Man", "ru"],
+      ["Russian_CrazyQueen", "Crazy Girl", "ru"],
+      ["Russian_PessimisticGirl", "Pessimistic Girl", "ru"],
+      ["Russian_AttractiveGuy", "Attractive Guy", "ru"],
+      ["Russian_Bad-temperedBoy", "Bad-tempered Boy", "ru"],
+      ["Italian_BraveHeroine", "Brave Heroine", "it"],
+      ["Italian_Narrator", "Narrator", "it"],
+      ["Italian_WanderingSorcerer", "Wandering Sorcerer", "it"],
+      ["Italian_DiligentLeader", "Diligent Leader", "it"],
+      ["Dutch_kindhearted_girl", "Kind-hearted girl", "nl"],
+      ["Dutch_bossy_leader", "Bossy leader", "nl"],
+      ["Vietnamese_kindhearted_girl", "Kind-hearted girl", "vi"],
+      ["Arabic_CalmWoman", "Calm Woman", "ar"],
+      ["Arabic_FriendlyGuy", "Friendly Guy", "ar"],
+      ["Turkish_CalmWoman", "Calm Woman", "tr"],
+      ["Turkish_Trustworthyman", "Trustworthy man", "tr"],
+      ["Ukrainian_CalmWoman", "Calm Woman", "uk"],
+      ["Ukrainian_WiseScholar", "Wise Scholar", "uk"],
+      ["Thai_male_1_sample8", "Serene Man", "th"],
+      ["Thai_male_2_sample2", "Friendly Man", "th"],
+      ["Thai_female_1_sample1", "Confident Woman", "th"],
+      ["Thai_female_2_sample2", "Energetic Woman", "th"],
+      ["Polish_male_1_sample4", "Male Narrator", "pl"],
+      ["Polish_male_2_sample3", "Male Anchor", "pl"],
+      ["Polish_female_1_sample1", "Calm Woman", "pl"],
+      ["Polish_female_2_sample3", "Casual Woman", "pl"],
+      ["Romanian_male_1_sample2", "Reliable Man", "ro"],
+      ["Romanian_male_2_sample1", "Energetic Youth", "ro"],
+      ["Romanian_female_1_sample4", "Optimistic Youth", "ro"],
+      ["Romanian_female_2_sample1", "Gentle Woman", "ro"],
+      ["greek_male_1a_v1", "Thoughtful Mentor", "el"],
+      ["Greek_female_1_sample1", "Gentle Lady", "el"],
+      ["Greek_female_2_sample3", "Girl Next Door", "el"],
+      ["czech_male_1_v1", "Assured Presenter", "cs"],
+      ["czech_female_5_v7", "Steadfast Narrator", "cs"],
+      ["czech_female_2_v2", "Elegant Lady", "cs"],
+      ["finnish_male_3_v1", "Upbeat Man", "fi"],
+      ["finnish_male_1_v2", "Friendly Boy", "fi"],
+      ["finnish_female_4_v1", "Assetive Woman", "fi"],
+      ["hindi_male_1_v2", "Trustworthy Advisor", "hi"],
+      ["hindi_female_2_v1", "Tranquil Woman", "hi"],
+      ["hindi_female_1_v2", "News Anchor", "hi"]
+    ];
+  }
+});
+
+// ../packages/workflow-contracts/dist/falAudio.js
+var require_falAudio = __commonJS({
+  "../packages/workflow-contracts/dist/falAudio.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.falAudioUsd = exports.falAudioDurationSeconds = exports.falAudioTextLength = exports.SEED_AUDIO_ESTIMATED_CHARS_PER_SECOND = exports.SEED_AUDIO_IMAGE_PORT = exports.SEED_AUDIO_REFERENCE_PORTS = exports.falAudioVoiceLanguageMismatch = exports.falAudioVoiceLanguageFilter = exports.seedSpeechVoiceSupportsLanguage = exports.MINIMAX_EMOTIONS = exports.MINIMAX_LANGUAGE_BOOSTS = exports.SEED_SPEECH_LANGUAGES = exports.QWEN_AUDIO_3_LANGUAGES = exports.ELEVENLABS_LANGUAGE_CODES = exports.falAudioModelsIn = exports.falAudioVoices = exports.FAL_AUDIO_VOICES = exports.MINIMAX_ALL_VOICES = exports.SEED_AUDIO_VOICES = exports.SEED_SPEECH_VOICES = exports.MINIMAX_SPEECH_VOICES = exports.QWEN_AUDIO_3_VOICES = exports.ELEVENLABS_FAL_VOICES = exports.FAL_AUDIO_OPEN_MODEL_IDS = exports.isFalAudioModelOpen = exports.SEED_AUDIO_OPEN = exports.isFalAudioModelId = exports.falAudioExpectedInputs = exports.pickFalAudioGalleryParams = exports.FAL_AUDIO_SETTINGS = exports.FAL_AUDIO_MODEL_IDS = exports.FAL_AUDIO_MODELS = exports.FAL_AUDIO_SERVER_READY = exports.FAL_AUDIO_OPEN = void 0;
+    var minimaxSystemVoices_1 = require_minimaxSystemVoices();
+    exports.FAL_AUDIO_OPEN = true;
+    exports.FAL_AUDIO_SERVER_READY = true;
+    exports.FAL_AUDIO_MODELS = {
+      "seed-audio-1": {
+        id: "seed-audio-1",
+        category: "audio",
+        endpoint: "bytedance/seed-audio-1.0",
+        displayName: "Seed Audio 1.0",
+        maxChars: 2048,
+        pricing: { unit: "per_minute_output", usd: 0.1875 },
+        voiceFamily: "bytedance-audio",
+        defaultVoice: null,
+        voiceIsFreeText: true
+      },
+      "elevenlabs-v4": {
+        id: "elevenlabs-v4",
+        category: "voice",
+        endpoint: "elevenlabs/tts/eleven-v4",
+        displayName: "ElevenLabs v4",
+        maxChars: 5e3,
+        pricing: { unit: "per_1k_chars", usd: 0.08 },
+        voiceFamily: "elevenlabs",
+        defaultVoice: "Rachel",
+        voiceIsFreeText: true
+      },
+      "elevenlabs-v4-turbo": {
+        id: "elevenlabs-v4-turbo",
+        category: "voice",
+        endpoint: "elevenlabs/tts/eleven-v4-turbo",
+        displayName: "ElevenLabs v4 Turbo",
+        maxChars: 5e3,
+        pricing: { unit: "per_1k_chars", usd: 0.04 },
+        voiceFamily: "elevenlabs",
+        defaultVoice: "Rachel",
+        voiceIsFreeText: true
+      },
+      "elevenlabs-v3": {
+        id: "elevenlabs-v3",
+        category: "voice",
+        endpoint: "fal-ai/elevenlabs/tts/eleven-v3",
+        displayName: "ElevenLabs v3",
+        maxChars: 5e3,
+        pricing: { unit: "per_1k_chars", usd: 0.1 },
+        voiceFamily: "elevenlabs",
+        defaultVoice: "Rachel",
+        voiceIsFreeText: true
+      },
+      "qwen-audio-3-tts": {
+        id: "qwen-audio-3-tts",
+        category: "voice",
+        endpoint: "alibaba/qwen-audio-3-tts",
+        displayName: "Qwen Audio 3.0 TTS",
+        maxChars: 2e3,
+        pricing: { unit: "per_1k_chars", usd: 0.05 },
+        voiceFamily: "qwen",
+        defaultVoice: "Cherry",
+        voiceIsFreeText: false
+      },
+      "minimax-speech-2-8-hd": {
+        id: "minimax-speech-2-8-hd",
+        category: "voice",
+        endpoint: "fal-ai/minimax/speech-2.8-hd",
+        displayName: "MiniMax Speech 2.8 HD",
+        // Le schéma Fal accepte 10 000 caractères (le récap du 24/11 n'en donnait pas).
+        maxChars: 1e4,
+        pricing: { unit: "per_1k_chars", usd: 0.1 },
+        voiceFamily: "minimax",
+        defaultVoice: "Wise_Woman",
+        voiceIsFreeText: true
+      },
+      "seed-speech-v2": {
+        id: "seed-speech-v2",
+        category: "voice",
+        endpoint: "fal-ai/bytedance/seed-speech/tts/v2",
+        displayName: "Seed Speech",
+        maxChars: 5e3,
+        pricing: { unit: "per_1k_chars", usd: 0.03 },
+        voiceFamily: "bytedance-speech",
+        defaultVoice: "stokie_en",
+        voiceIsFreeText: false
+      },
+      // --- Musique ------------------------------------------------------------
+      "elevenlabs-music-v2-5": {
+        id: "elevenlabs-music-v2-5",
+        category: "music",
+        endpoint: "elevenlabs/music/v2.5",
+        displayName: "ElevenLabs Music v2.5",
+        maxChars: 4100,
+        pricing: { unit: "per_second", usd: 0.01 },
+        duration: { default: 60, min: 3, max: 600, step: 1 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "minimax-music-2-6": {
+        id: "minimax-music-2-6",
+        category: "music",
+        endpoint: "fal-ai/minimax-music/v2.6",
+        displayName: "MiniMax Music 2.6",
+        maxChars: 2e3,
+        pricing: { unit: "per_generation", usd: 0.15 },
+        lyrics: "optional",
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "minimax-music-3": {
+        id: "minimax-music-3",
+        category: "music",
+        endpoint: "minimax/music-3",
+        displayName: "MiniMax Music 3",
+        maxChars: 5e3,
+        pricing: { unit: "per_second", usd: 2e-3 },
+        duration: { default: 60, min: 10, max: 300, step: 5 },
+        lyrics: "required",
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "lyria-3-5": {
+        id: "lyria-3-5",
+        category: "music",
+        endpoint: "google/lyria-3.5",
+        displayName: "Lyria 3.5",
+        maxChars: 5e3,
+        pricing: { unit: "per_generation", usd: 0.1 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "stable-audio-3-medium": {
+        id: "stable-audio-3-medium",
+        category: "music",
+        endpoint: "fal-ai/stable-audio-3/medium/text-to-audio",
+        displayName: "Stable Audio 3",
+        maxChars: 2e3,
+        pricing: { unit: "per_generation", usd: 0.0376 },
+        duration: { default: 30, min: 1, max: 380, step: 1 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "sonilo-music-1-1": {
+        id: "sonilo-music-1-1",
+        category: "music",
+        endpoint: "sonilo/v1.1/text-to-music",
+        displayName: "Sonilo 1.1",
+        maxChars: 2e3,
+        pricing: { unit: "per_second", usd: 25e-4, minBilledSeconds: 10 },
+        duration: { default: 90, min: 10, max: 600, step: 5 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      // --- Effets sonores -------------------------------------------------------
+      "elevenlabs-sfx-v3": {
+        id: "elevenlabs-sfx-v3",
+        category: "sfx",
+        endpoint: "elevenlabs/sound-effects/v3",
+        displayName: "ElevenLabs SFX v3",
+        maxChars: 450,
+        pricing: { unit: "per_second", usd: 2e-3 },
+        duration: { default: 10, min: 0.5, max: 30, step: 0.5 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "mirelo-sfx-2": {
+        id: "mirelo-sfx-2",
+        category: "sfx",
+        endpoint: "mirelo-ai/sfx2.0/text-to-audio",
+        displayName: "Mirelo SFX 2.0",
+        maxChars: 2e3,
+        pricing: { unit: "per_second", usd: 0.01 },
+        duration: { default: 30, min: 1, max: 600, step: 1 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "stable-audio-3-sfx": {
+        id: "stable-audio-3-sfx",
+        category: "sfx",
+        endpoint: "fal-ai/stable-audio-3/small/sfx/text-to-audio",
+        displayName: "Stable Audio 3 SFX",
+        maxChars: 2e3,
+        pricing: { unit: "per_generation", usd: 0.0206 },
+        duration: { default: 10, min: 1, max: 120, step: 1 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "sonilo-sfx-1-1": {
+        id: "sonilo-sfx-1-1",
+        category: "sfx",
+        endpoint: "sonilo/v1.1/text-to-sound-effects",
+        displayName: "Sonilo SFX 1.1",
+        maxChars: 2e3,
+        pricing: { unit: "per_second", usd: 18e-4, minBilledSeconds: 10 },
+        duration: { default: 10, min: 1, max: 60, step: 1 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      },
+      "cassette-sfx": {
+        id: "cassette-sfx",
+        category: "sfx",
+        endpoint: "cassetteai/sound-effects-generator",
+        displayName: "CassetteAI SFX",
+        maxChars: 1e3,
+        pricing: { unit: "per_generation", usd: 0.01 },
+        duration: { default: 10, min: 1, max: 30, step: 1 },
+        voiceFamily: null,
+        defaultVoice: null,
+        voiceIsFreeText: false
+      }
+    };
+    exports.FAL_AUDIO_MODEL_IDS = Object.keys(exports.FAL_AUDIO_MODELS);
+    exports.FAL_AUDIO_SETTINGS = {
+      "seed-audio-1": ["voice", "speed", "volume", "pitch", "multilingual"],
+      "elevenlabs-v4": ["voice", "stability", "similarity_boost", "language_code"],
+      "elevenlabs-v4-turbo": ["voice", "stability", "similarity_boost", "language_code"],
+      "elevenlabs-v3": ["voice", "stability", "language_code"],
+      "qwen-audio-3-tts": ["voice", "language"],
+      "minimax-speech-2-8-hd": ["voice", "emotion", "speed", "volume", "pitch", "intensity", "timbre", "language_boost"],
+      "seed-speech-v2": ["voice", "language", "voice_instruction", "speed", "volume", "pitch"],
+      "elevenlabs-music-v2-5": ["duration", "instrumental"],
+      "minimax-music-2-6": ["instrumental", "lyrics_optimizer"],
+      "minimax-music-3": ["duration"],
+      "lyria-3-5": [],
+      "stable-audio-3-medium": ["duration", "negative_prompt"],
+      "sonilo-music-1-1": ["duration"],
+      "elevenlabs-sfx-v3": ["duration", "loop", "prompt_influence"],
+      "mirelo-sfx-2": ["duration", "negative_prompt"],
+      "stable-audio-3-sfx": ["duration", "negative_prompt"],
+      "sonilo-sfx-1-1": ["duration"],
+      "cassette-sfx": ["duration"]
+    };
+    var pickFalAudioGalleryParams = (modelId, dynamicInputs) => {
+      if (!(0, exports.isFalAudioModelId)(modelId))
+        return null;
+      const d = dynamicInputs ?? {};
+      const settings = {};
+      for (const key of exports.FAL_AUDIO_SETTINGS[modelId]) {
+        const v = d[key];
+        if (typeof v === "boolean" || typeof v === "number" && Number.isFinite(v))
+          settings[key] = v;
+        else if (typeof v === "string" && v.trim())
+          settings[key] = v.trim().slice(0, 200);
+      }
+      const out = { model: modelId, settings };
+      if (Array.isArray(d.dialogue) && d.dialogue.length > 1) {
+        out.dialogueVoices = d.dialogue.slice(0, 50).map((line) => {
+          const voice = line && typeof line === "object" ? line.voice : null;
+          return typeof voice === "string" && voice.trim() ? voice.trim().slice(0, 120) : null;
+        });
+      }
+      if (typeof d.lyrics === "string" && d.lyrics.trim())
+        out.lyrics = d.lyrics.trim().slice(0, 3500);
+      return out;
+    };
+    exports.pickFalAudioGalleryParams = pickFalAudioGalleryParams;
+    var falAudioExpectedInputs = (id) => {
+      const spec = exports.FAL_AUDIO_MODELS[id];
+      const mediaPorts = id === "seed-audio-1" ? [...exports.SEED_AUDIO_REFERENCE_PORTS, exports.SEED_AUDIO_IMAGE_PORT] : id === "lyria-3-5" ? ["image_url"] : [];
+      return ["prompt", ...spec.lyrics ? ["lyrics"] : [], ...mediaPorts, ...exports.FAL_AUDIO_SETTINGS[id]];
+    };
+    exports.falAudioExpectedInputs = falAudioExpectedInputs;
+    var isFalAudioModelId = (modelId) => Object.prototype.hasOwnProperty.call(exports.FAL_AUDIO_MODELS, modelId);
+    exports.isFalAudioModelId = isFalAudioModelId;
+    exports.SEED_AUDIO_OPEN = false;
+    var isFalAudioModelOpen = (modelId) => exports.FAL_AUDIO_OPEN && (0, exports.isFalAudioModelId)(modelId) && (modelId !== "seed-audio-1" || exports.SEED_AUDIO_OPEN);
+    exports.isFalAudioModelOpen = isFalAudioModelOpen;
+    exports.FAL_AUDIO_OPEN_MODEL_IDS = exports.FAL_AUDIO_MODEL_IDS.filter(exports.isFalAudioModelOpen);
+    exports.ELEVENLABS_FAL_VOICES = [
+      "Rachel",
+      "Aria",
+      "Roger",
+      "Sarah",
+      "Laura",
+      "Charlie",
+      "George",
+      "Callum",
+      "River",
+      "Liam",
+      "Charlotte",
+      "Alice",
+      "Matilda",
+      "Will",
+      "Jessica",
+      "Eric",
+      "Chris",
+      "Brian",
+      "Daniel",
+      "Lily",
+      "Bill",
+      // Voix « premade » d'ElevenLabs lue par Fal (vérifié le 26/11/2026) ; Harry et
+      // Bella sont refusées par Fal (`feature_not_supported`).
+      "Adam"
+    ];
+    exports.QWEN_AUDIO_3_VOICES = [
+      "Cherry",
+      "Serena",
+      "Ethan",
+      "Chelsie",
+      "Momo",
+      "Vivian",
+      "Moon",
+      "Maia",
+      "Kai",
+      "Nofish",
+      "Bella",
+      "Jennifer",
+      "Ryan",
+      "Katerina",
+      "Aiden",
+      "Mia",
+      "Mochi",
+      "Bellona",
+      "Vincent",
+      "Bunny",
+      "Neil",
+      "Elias",
+      "Arthur",
+      "Nini",
+      "Seren",
+      "Pip",
+      "Stella",
+      "Bodega",
+      "Sonrisa",
+      "Alek",
+      "Dolce",
+      "Sohee",
+      "Lenn",
+      "Emilien",
+      "Andre",
+      "Jada",
+      "Dylan",
+      "Li",
+      "Marcus",
+      "Roy",
+      "Peter",
+      "Sunny",
+      "Eric",
+      "Rocky",
+      "Kiki"
+    ];
+    exports.MINIMAX_SPEECH_VOICES = [
+      "Wise_Woman",
+      "Friendly_Person",
+      "Inspirational_girl",
+      "Deep_Voice_Man",
+      "Calm_Woman",
+      "Casual_Guy",
+      "Lively_Girl",
+      "Patient_Man",
+      "Young_Knight",
+      "Determined_Man",
+      "Lovely_Girl",
+      "Decent_Boy",
+      "Imposing_Manner",
+      "Elegant_Man",
+      "Abbess",
+      "Sweet_Girl_2",
+      "Exuberant_Girl"
+    ];
+    exports.SEED_SPEECH_VOICES = [
+      "vivi_mixed_en_zh_ja_es_id",
+      "mindy_en_es_id_pt_zh",
+      "stokie_en",
+      "dacey_en",
+      "tim_en",
+      "kian_en_zh",
+      "cedric_en_zh",
+      "sophie_en_zh",
+      "jean_en_zh",
+      "magnus_en_zh",
+      "mabel_en_zh",
+      "nadia_en_zh",
+      "opal_en_zh",
+      "pearl_en_zh",
+      "quentin_en_zh",
+      "vienna_mixed_en_zh",
+      "alina_mixed_en_zh",
+      "corinne_mixed_en_zh",
+      "esther_mixed_en_zh",
+      "freya_mixed_en_zh",
+      "gigi_mixed_en_zh",
+      "holly_mixed_en_zh",
+      "lyla_mixed_en_zh",
+      "daisy_mixed_en_zh",
+      "tracy_es_zh",
+      "jess_ja_es_id_pt_en_zh",
+      "pinky_es_ko_mixed_en_zh",
+      "sweety_ja_es",
+      "sandy_es_mixed_en_zh",
+      "sven_de",
+      "minimi_ja",
+      "usseau_fr",
+      "felipe_es",
+      "han_id",
+      "martins_pt",
+      "enzo_it",
+      "shane_ko",
+      "felix_zh",
+      "celeste_zh",
+      "monkey_king_zh"
+    ];
+    exports.SEED_AUDIO_VOICES = [
+      "stokie_en",
+      "vivi_mixed_en_zh_ja_es_id",
+      "mindy_en_es_id_pt_zh",
+      "kian_en_zh",
+      "cedric_en_zh",
+      "sophie_en_zh",
+      "jean_en_zh",
+      "magnus_en_zh",
+      "mabel_en_zh",
+      "nadia_en_zh",
+      "opal_en_zh",
+      "pearl_en_zh",
+      "quentin_en_zh",
+      "corinne_mixed_en_zh",
+      "esther_mixed_en_zh",
+      "lyla_mixed_en_zh",
+      "tracy_es_zh",
+      "sandy_es_mixed_en_zh",
+      "felix_zh",
+      "celeste_zh",
+      "monkey_king_zh"
+    ];
+    exports.MINIMAX_ALL_VOICES = [
+      ...exports.MINIMAX_SPEECH_VOICES,
+      ...minimaxSystemVoices_1.MINIMAX_SYSTEM_VOICES.map(([id]) => id)
+    ];
+    exports.FAL_AUDIO_VOICES = {
+      elevenlabs: exports.ELEVENLABS_FAL_VOICES,
+      "bytedance-speech": exports.SEED_SPEECH_VOICES,
+      "bytedance-audio": exports.SEED_AUDIO_VOICES,
+      qwen: exports.QWEN_AUDIO_3_VOICES,
+      minimax: exports.MINIMAX_ALL_VOICES
+    };
+    var falAudioVoices = (modelId) => {
+      const family = exports.FAL_AUDIO_MODELS[modelId].voiceFamily;
+      return family ? exports.FAL_AUDIO_VOICES[family] : [];
+    };
+    exports.falAudioVoices = falAudioVoices;
+    var falAudioModelsIn = (category) => exports.FAL_AUDIO_MODEL_IDS.filter((id) => exports.FAL_AUDIO_MODELS[id].category === category);
+    exports.falAudioModelsIn = falAudioModelsIn;
+    exports.ELEVENLABS_LANGUAGE_CODES = ["fr", "en", "es", "de", "it", "pt", "nl", "pl", "ja", "zh", "ko", "ar", "hi"];
+    exports.QWEN_AUDIO_3_LANGUAGES = [
+      "Auto",
+      "Chinese",
+      "English",
+      "Spanish",
+      "Russian",
+      "Italian",
+      "French",
+      "Korean",
+      "Japanese",
+      "German",
+      "Portuguese"
+    ];
+    exports.SEED_SPEECH_LANGUAGES = ["zh", "en", "ja", "es-mx", "id", "pt-br", "ko", "it", "de", "fr"];
+    exports.MINIMAX_LANGUAGE_BOOSTS = [
+      "auto",
+      "French",
+      "English",
+      "Spanish",
+      "German",
+      "Italian",
+      "Portuguese",
+      "Dutch",
+      "Chinese",
+      "Chinese,Yue",
+      "Japanese",
+      "Korean",
+      "Arabic",
+      "Russian",
+      "Turkish",
+      "Ukrainian",
+      "Vietnamese",
+      "Indonesian",
+      "Thai",
+      "Polish",
+      "Romanian",
+      "Greek",
+      "Czech",
+      "Finnish",
+      "Hindi",
+      "Bulgarian",
+      "Danish",
+      "Hebrew",
+      "Malay",
+      "Slovak",
+      "Swedish",
+      "Croatian",
+      "Hungarian",
+      "Norwegian",
+      "Slovenian",
+      "Catalan",
+      "Nynorsk",
+      "Afrikaans"
+    ];
+    exports.MINIMAX_EMOTIONS = ["happy", "sad", "angry", "fearful", "disgusted", "surprised", "neutral"];
+    var seedSpeechVoiceSupportsLanguage = (voice, language) => {
+      if (!language)
+        return true;
+      const base = language.split("-")[0];
+      const codes = voice.split("_").slice(1).filter((part) => part !== "mixed");
+      return codes.includes(base);
+    };
+    exports.seedSpeechVoiceSupportsLanguage = seedSpeechVoiceSupportsLanguage;
+    var falAudioVoiceLanguageFilter = (modelId, language) => modelId === "seed-speech-v2" && typeof language === "string" && exports.SEED_SPEECH_LANGUAGES.includes(language) ? language.split("-")[0] : null;
+    exports.falAudioVoiceLanguageFilter = falAudioVoiceLanguageFilter;
+    var falAudioVoiceLanguageMismatch = (modelId, voice, language) => {
+      const base = (0, exports.falAudioVoiceLanguageFilter)(modelId, language);
+      if (base === null || typeof language !== "string")
+        return null;
+      const known = voice && exports.SEED_SPEECH_VOICES.includes(voice) ? voice : null;
+      const effective = known ?? exports.FAL_AUDIO_MODELS["seed-speech-v2"].defaultVoice;
+      return effective && !(0, exports.seedSpeechVoiceSupportsLanguage)(effective, language) ? base : null;
+    };
+    exports.falAudioVoiceLanguageMismatch = falAudioVoiceLanguageMismatch;
+    exports.SEED_AUDIO_REFERENCE_PORTS = ["reference_audio_1", "reference_audio_2", "reference_audio_3"];
+    exports.SEED_AUDIO_IMAGE_PORT = "image_url";
+    exports.SEED_AUDIO_ESTIMATED_CHARS_PER_SECOND = 4;
+    var falAudioTextLength = (inputs) => {
+      const raw = inputs.prompt ?? inputs.text;
+      const text = typeof raw === "string" ? Array.from(raw).length : 0;
+      const dialogue = Array.isArray(inputs.dialogue) ? inputs.dialogue.reduce((sum, line) => {
+        const t = line && typeof line === "object" ? line.text : null;
+        return sum + (typeof t === "string" ? Array.from(t.trim()).length : 0);
+      }, 0) : 0;
+      return Math.max(text, dialogue);
+    };
+    exports.falAudioTextLength = falAudioTextLength;
+    var samplesOf = (_inputs) => 1;
+    var falAudioDurationSeconds = (modelId, inputs) => {
+      const spec = exports.FAL_AUDIO_MODELS[modelId].duration;
+      if (!spec)
+        return null;
+      const ms = Number(inputs.music_length_ms);
+      const raw = Number(inputs.duration ?? inputs.duration_seconds ?? (Number.isFinite(ms) ? ms / 1e3 : void 0));
+      const value = Number.isFinite(raw) && raw > 0 ? raw : spec.default;
+      return Math.min(spec.max, Math.max(spec.min, value));
+    };
+    exports.falAudioDurationSeconds = falAudioDurationSeconds;
+    var falAudioUsd = (modelId, inputs) => {
+      const spec = exports.FAL_AUDIO_MODELS[modelId];
+      const pricing = spec.pricing;
+      if (pricing.unit === "per_1k_chars") {
+        const chars = Math.max(1, Math.min(spec.maxChars, (0, exports.falAudioTextLength)(inputs)));
+        return chars / 1e3 * pricing.usd;
+      }
+      if (pricing.unit === "per_minute_output") {
+        const chars = Math.max(1, Math.min(spec.maxChars, (0, exports.falAudioTextLength)(inputs)));
+        const rawSpeed = Number(inputs.speed);
+        const speed = Number.isFinite(rawSpeed) ? Math.min(1, Math.max(0.5, rawSpeed)) : 1;
+        const seconds = Math.max(1, Math.ceil(chars / (exports.SEED_AUDIO_ESTIMATED_CHARS_PER_SECOND * speed)));
+        return seconds / 60 * pricing.usd;
+      }
+      if (pricing.unit === "per_second") {
+        const seconds = Math.max(pricing.minBilledSeconds ?? 0, Math.ceil((0, exports.falAudioDurationSeconds)(modelId, inputs) ?? 1));
+        return seconds * pricing.usd * samplesOf(inputs);
+      }
+      return pricing.usd * samplesOf(inputs);
+    };
+    exports.falAudioUsd = falAudioUsd;
+  }
+});
+
 // ../packages/workflow-contracts/dist/mediaPricing.js
 var require_mediaPricing = __commonJS({
   "../packages/workflow-contracts/dist/mediaPricing.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.MEDIA_PRICING = exports.normalizeSeedanceResolution = exports.seedance2SentDuration = exports.wan27BillableDuration = exports.imageSizePixels = exports.FAL_IMAGE_SIZE_PRESETS = exports.falMegapixelsCeil = exports.billedInputImagePixels = exports.UNMEASURED_INPUT_IMAGE_PIXELS = exports.UNMEASURABLE_INPUT_IMAGE_MESSAGE = exports.STRICT_INPUT_IMAGE_MEASURED_MODELS = exports.INPUT_IMAGE_MEGAPIXEL_PRICED_MODELS = exports.billedInputVideoSeconds = exports.measuredInputVideoSeconds = exports.countInputVideos = exports.countInputImages = exports.collectInputUrls = exports.INPUT_AUDIO_KEYS = exports.INPUT_VIDEO_KEYS = exports.INPUT_IMAGE_KEYS = exports.readNumImages = exports.isPayloadView = exports.creditsFromUsd = exports.MEDIA_PRICING_VERIFIED_AT = exports.marketingStudioSentParams = exports.genjutsuLightSourceRefusal = exports.GENJUTSU_LIGHT_MODEL_IDS = exports.genjutsuSentResolution = exports.GROK_VIDEO_EDIT_UNMEASURED_SOURCE_SECONDS = exports.SEEDANCE_SENT_RESOLUTIONS = exports.seedanceSentResolution = exports.ltxReframeSentResolution = exports.wan27SentResolution = exports.wanFlashSentResolution = exports.GPT_IMAGE_25_2K_MAX_PIXELS = exports.capGptImage2Size = exports.seedream5ProBuilderImageSize = exports.seedream5BuilderImageSize = exports.preparePricingInputs = exports.CONTEXT_ONLY_PRICING_KEYS = exports.roundCostUpToHundredth = void 0;
+    exports.MEDIA_PRICING = exports.normalizeSeedanceResolution = exports.seedance2SentDuration = exports.wan27BillableDuration = exports.imageSizePixels = exports.FAL_IMAGE_SIZE_PRESETS = exports.falMegapixelsCeil = exports.billedInputImagePixels = exports.UNMEASURED_INPUT_IMAGE_PIXELS = exports.UNMEASURABLE_INPUT_IMAGE_MESSAGE = exports.STRICT_INPUT_IMAGE_MEASURED_MODELS = exports.INPUT_IMAGE_MEGAPIXEL_PRICED_MODELS = exports.billedInputVideoSeconds = exports.measuredInputVideoSeconds = exports.countInputVideos = exports.countInputImages = exports.collectInputUrls = exports.INPUT_AUDIO_KEYS = exports.INPUT_VIDEO_KEYS = exports.INPUT_IMAGE_KEYS = exports.readNumImages = exports.isPayloadView = exports.creditsFromUsd = exports.MEDIA_PRICING_VERIFIED_AT = exports.marketingStudioSentParams = exports.CINEMA_STUDIO_USD_PER_1000_TOKENS = exports.higgsfieldInputVideoRefusal = exports.SEEDANCE25_EDIT_UNMEASURED_SOURCE_MESSAGE = exports.CINEMA_STUDIO_UNMEASURED_VIDEO_MESSAGE = exports.GENJUTSU_SOURCE_TOO_LONG_MESSAGE = exports.GENJUTSU_UNMEASURED_SOURCE_MESSAGE = exports.genjutsuLightSourceRefusal = exports.GENJUTSU_LIGHT_MODEL_IDS = exports.GENJUTSU_LIGHT_LIST_USD_PER_SECOND = exports.genjutsuSentResolution = exports.GENJUTSU_LIST_USD_PER_SECOND = exports.GROK_VIDEO_EDIT_UNMEASURED_SOURCE_SECONDS = exports.SEEDANCE_SENT_RESOLUTIONS = exports.seedanceSentResolution = exports.ltxReframeSentResolution = exports.wan27SentResolution = exports.wanFlashSentResolution = exports.GPT_IMAGE_25_2K_MAX_PIXELS = exports.capGptImage2Size = exports.seedream5ProBuilderImageSize = exports.seedream5BuilderImageSize = exports.preparePricingInputs = exports.CONTEXT_ONLY_PRICING_KEYS = exports.roundCostUpToHundredth = void 0;
     var gptImage25_1 = require_gptImage25();
     var gptImage26_1 = require_gptImage26();
     var ltx25_1 = require_ltx25();
+    var ltx23_1 = require_ltx23();
     var minimaxH3_1 = require_minimaxH3();
     var minimaxH3Max_1 = require_minimaxH3Max();
     var geminiOmniFlash_1 = require_geminiOmniFlash();
@@ -13368,6 +14550,7 @@ var require_mediaPricing = __commonJS({
     var geminiOmniFlash12Upscale_1 = require_geminiOmniFlash12Upscale();
     var ltx25VideoEdit_1 = require_ltx25VideoEdit();
     var measuredVideoDimensions_1 = require_measuredVideoDimensions();
+    var ltx25Finishing_1 = require_ltx25Finishing();
     var ltx25AlphaGen_1 = require_ltx25AlphaGen();
     var flashVsrPlus_1 = require_flashVsrPlus();
     var geminiOmniFlashV1_1 = require_geminiOmniFlashV1();
@@ -13415,6 +14598,7 @@ var require_mediaPricing = __commonJS({
     var omnihumanV2_1 = require_omnihumanV2();
     var seedreamFlash_1 = require_seedreamFlash();
     var seedream55_1 = require_seedream55();
+    var flux31Image_1 = require_flux31Image();
     var flux3Image_1 = require_flux3Image();
     var nanoBanana21_1 = require_nanoBanana21();
     var krea3_1 = require_krea3();
@@ -13430,6 +14614,7 @@ var require_mediaPricing = __commonJS({
     var ideogramVectorConvert_1 = require_ideogramVectorConvert();
     var recraftV41_1 = require_recraftV41();
     var grokVideo_1 = require_grokVideo();
+    var falAudio_1 = require_falAudio();
     var roundCostUpToHundredth2 = (cost) => Math.ceil(cost * 100) / 100;
     exports.roundCostUpToHundredth = roundCostUpToHundredth2;
     exports.CONTEXT_ONLY_PRICING_KEYS = ["falModelId", "inputVideoSeconds", "inputImageMegapixels", "inputAudioSeconds", "seedanceDraft", "inputVideoDimensions"];
@@ -13881,21 +15066,7 @@ var require_mediaPricing = __commonJS({
       return perImage * (0, exports.readNumImages)(inputs, 4);
     };
     var lumaCredits = (baseUsd, legacy) => (inputs) => Math.max(legacy, (0, exports.creditsFromUsd)(baseUsd + 3e-3 * (0, exports.countInputImages)(inputs)));
-    var LTX_TIER_RANK = { "1080p": 1, "1440p": 2, "2160p": 3 };
-    var LTX_BUILDER_ALIASES = {
-      "0.5K": "1080p",
-      "1K": "1080p",
-      "2K": "1440p",
-      "4K": "2160p",
-      "4k": "2160p"
-    };
-    var ltxTier = (raw) => {
-      const value = trimmed(raw);
-      const lower = value.toLowerCase();
-      const legacy = lower === "2160p" ? "2160p" : lower === "1440p" ? "1440p" : "1080p";
-      const sent = value === "1080p" || value === "1440p" || value === "2160p" ? value : LTX_BUILDER_ALIASES[value] ?? "1080p";
-      return LTX_TIER_RANK[sent] >= LTX_TIER_RANK[legacy] ? sent : legacy;
-    };
+    var ltxTier = (raw) => (0, ltx23_1.ltx23Tier)(raw) ?? "1080p";
     var LTX_PRO_USD = { "1080p": 0.08, "1440p": 0.16, "2160p": 0.32 };
     var LTX_FAST_USD = { "1080p": 0.06, "1440p": 0.12, "2160p": 0.24 };
     var LTX_PRO_LEGACY_CPS = { "1080p": 6, "1440p": 12, "2160p": 24 };
@@ -14199,8 +15370,9 @@ var require_mediaPricing = __commonJS({
       }
       return Math.max(mainPrice, Math.ceil(floorCredits - 1e-9));
     };
-    var GENJUTSU_LIST_USD_PER_SECOND = { "480p": 0.318, "720p": 0.681, "1080p": 1.632 };
+    exports.GENJUTSU_LIST_USD_PER_SECOND = { "480p": 0.318, "720p": 0.681, "1080p": 1.632 };
     var GENJUTSU_MAX_SOURCE_SECONDS = 30;
+    var MEASURE_TOLERANCE_SECONDS = 0.05;
     var genjutsuSentResolution = (raw) => {
       const r = trimmed(raw).toLowerCase();
       if (r === "480p" || r === "480")
@@ -14210,18 +15382,18 @@ var require_mediaPricing = __commonJS({
       return "720p";
     };
     exports.genjutsuSentResolution = genjutsuSentResolution;
-    var genjutsuListCredits = (discounted) => (inputs) => {
+    var genjutsuListCredits = (inputs) => {
       const measured = (0, exports.measuredInputVideoSeconds)(inputs);
-      const seconds = measured === void 0 ? GENJUTSU_MAX_SOURCE_SECONDS : Math.max(1, Math.ceil(Math.min(GENJUTSU_MAX_SOURCE_SECONDS, measured)));
-      const usd = GENJUTSU_LIST_USD_PER_SECOND[(0, exports.genjutsuSentResolution)(inputs.resolution)] * seconds * (discounted ? (0, higgsfieldDiscounts_1.higgsfieldCostFactor)("genjutsu") : 1);
+      const seconds = measured === void 0 || measured > GENJUTSU_MAX_SOURCE_SECONDS + MEASURE_TOLERANCE_SECONDS ? GENJUTSU_MAX_SOURCE_SECONDS : Math.max(1, Math.ceil(measured - 1e-9));
+      const usd = exports.GENJUTSU_LIST_USD_PER_SECOND[(0, exports.genjutsuSentResolution)(inputs.resolution)] * seconds * (0, higgsfieldDiscounts_1.higgsfieldCostFactor)("genjutsu");
       return Math.max(genjutsuCreditCost(inputs), (0, exports.creditsFromUsd)(usd));
     };
-    var GENJUTSU_LIGHT_LIST_USD_PER_SECOND = { "480p": 0.05, "720p": 0.1, "1080p": 0.2 };
+    exports.GENJUTSU_LIGHT_LIST_USD_PER_SECOND = { "480p": 0.0739, "720p": 0.1471, "1080p": 0.2936 };
     var GENJUTSU_LIGHT_MAX_SOURCE_SECONDS = 15;
     var genjutsuLightCredits = (inputs) => {
       const measured = (0, exports.measuredInputVideoSeconds)(inputs);
       const sourceSeconds = measured === void 0 ? GENJUTSU_LIGHT_MAX_SOURCE_SECONDS : Math.max(1, Math.ceil(Math.min(GENJUTSU_LIGHT_MAX_SOURCE_SECONDS, measured)));
-      const usd = GENJUTSU_LIGHT_LIST_USD_PER_SECOND[(0, exports.genjutsuSentResolution)(inputs.resolution)] * sourceSeconds * 2 * (0, higgsfieldDiscounts_1.higgsfieldCostFactor)("genjutsu-light");
+      const usd = exports.GENJUTSU_LIGHT_LIST_USD_PER_SECOND[(0, exports.genjutsuSentResolution)(inputs.resolution)] * sourceSeconds * (0, higgsfieldDiscounts_1.higgsfieldCostFactor)("genjutsu-light");
       return (0, exports.creditsFromUsd)(usd);
     };
     exports.GENJUTSU_LIGHT_MODEL_IDS = [
@@ -14240,6 +15412,30 @@ var require_mediaPricing = __commonJS({
       return null;
     };
     exports.genjutsuLightSourceRefusal = genjutsuLightSourceRefusal;
+    var GENJUTSU_MODEL_IDS = ["higgsfield-genjutsu-motion-transfer", "higgsfield-genjutsu-object-swap"];
+    exports.GENJUTSU_UNMEASURED_SOURCE_MESSAGE = "Genjutsu : impossible de mesurer la dur\xE9e de ta vid\xE9o. R\xE9exporte-la en MP4 (4 \xE0 30 secondes) et importe-la dans le projet.";
+    exports.GENJUTSU_SOURCE_TOO_LONG_MESSAGE = "Genjutsu lit 30 secondes de vid\xE9o au maximum. Recadre ta vid\xE9o \xE0 30 s, puis relance.";
+    exports.CINEMA_STUDIO_UNMEASURED_VIDEO_MESSAGE = "Cinema Studio : impossible de mesurer la dur\xE9e d\u2019une vid\xE9o de r\xE9f\xE9rence, alors qu\u2019elle est factur\xE9e \xE0 la seconde. Importe-la dans Beemm Vision (MP4 ou MOV) puis relance.";
+    exports.SEEDANCE25_EDIT_UNMEASURED_SOURCE_MESSAGE = "Seedance 2.5 (\xE9dition vid\xE9o) : impossible de mesurer la dur\xE9e de ta vid\xE9o, alors qu\u2019elle fixe le prix. Importe-la dans Beemm Vision (MP4 ou MOV) puis relance.";
+    var higgsfieldInputVideoRefusal = (modelId, measuredSeconds, seedanceVideoEdit = false) => {
+      const measured = typeof measuredSeconds === "number" && Number.isFinite(measuredSeconds) ? measuredSeconds : void 0;
+      if (GENJUTSU_MODEL_IDS.includes(modelId)) {
+        if (measured === void 0)
+          return exports.GENJUTSU_UNMEASURED_SOURCE_MESSAGE;
+        if (measured > GENJUTSU_MAX_SOURCE_SECONDS + MEASURE_TOLERANCE_SECONDS)
+          return exports.GENJUTSU_SOURCE_TOO_LONG_MESSAGE;
+        return null;
+      }
+      if (measured !== void 0)
+        return null;
+      if (modelId === "higgsfield-cinema-studio-4")
+        return exports.CINEMA_STUDIO_UNMEASURED_VIDEO_MESSAGE;
+      if (modelId === "bytedance-seedance-2-5" && seedanceVideoEdit)
+        return exports.SEEDANCE25_EDIT_UNMEASURED_SOURCE_MESSAGE;
+      return null;
+    };
+    exports.higgsfieldInputVideoRefusal = higgsfieldInputVideoRefusal;
+    exports.CINEMA_STUDIO_USD_PER_1000_TOKENS = { noVideo: 0.0214, withVideo: 0.01284 };
     var CINEMA_STUDIO_MAX_REF_VIDEO_SECONDS = 30.2;
     var cinemaStudioListCredits = (inputs) => {
       const is480 = trimmed(inputs.resolution).toLowerCase() === "480p";
@@ -14248,7 +15444,7 @@ var require_mediaPricing = __commonJS({
       const input = videos > 0 ? (0, exports.billedInputVideoSeconds)(inputs, videos * CINEMA_STUDIO_MAX_REF_VIDEO_SECONDS, true) : 0;
       const dims = is480 ? { width: 854, height: 480 } : { width: 1280, height: 720 };
       const tokens = Math.ceil((input + output) * dims.width * dims.height * 24 / 1024);
-      const usd = tokens * (videos > 0 ? 0.01284 : 0.0214) / 1e3;
+      const usd = tokens * (videos > 0 ? exports.CINEMA_STUDIO_USD_PER_1000_TOKENS.withVideo : exports.CINEMA_STUDIO_USD_PER_1000_TOKENS.noVideo) / 1e3 * (0, higgsfieldDiscounts_1.higgsfieldWatchFactor)("cinema-studio-4");
       return Math.max(cinemaStudio4CreditCost(inputs), (0, exports.creditsFromUsd)(usd));
     };
     var MARKETING_STUDIO_USD = {
@@ -14304,11 +15500,11 @@ var require_mediaPricing = __commonJS({
     };
     var soul2Credits = (inputs) => {
       const { hd, batch } = soulTierAndBatch(inputs);
-      return (hd ? 4 : 2) * batch;
+      return Math.ceil((hd ? 4 : 2) * (0, higgsfieldDiscounts_1.higgsfieldWatchFactor)("soul-2") - 1e-9) * batch;
     };
     var soulCinemaCredits = (inputs) => {
       const { hd, batch } = soulTierAndBatch(inputs);
-      return Math.max(hd ? 4 : 2, (0, exports.creditsFromUsd)(hd ? 0.1875 : 0.0938)) * batch;
+      return Math.ceil(Math.max(hd ? 4 : 2, (0, exports.creditsFromUsd)(hd ? 0.1875 : 0.0938)) * (0, higgsfieldDiscounts_1.higgsfieldWatchFactor)("soul-cinema") - 1e-9) * batch;
     };
     exports.MEDIA_PRICING_VERIFIED_AT = "2026-10-02";
     var creditsFromUsd = (usd) => Math.ceil(Math.round(usd * 100 * 1e6) / 1e6);
@@ -14535,7 +15731,7 @@ var require_mediaPricing = __commonJS({
       const inputDuration = measuredInputDuration || (hasVideoInput ? outputDuration : 0);
       const dims = resolution === "480p" ? { width: 854, height: 480 } : { width: 1280, height: 720 };
       const tokens = Math.ceil((inputDuration + outputDuration) * dims.width * dims.height * 24 / 1024);
-      const usd = tokens * (hasVideoInput ? 0.01284 : 0.0214) / 1e3;
+      const usd = tokens * (hasVideoInput ? exports.CINEMA_STUDIO_USD_PER_1000_TOKENS.withVideo : exports.CINEMA_STUDIO_USD_PER_1000_TOKENS.noVideo) / 1e3 * (0, higgsfieldDiscounts_1.higgsfieldWatchFactor)("cinema-studio-4");
       return (0, exports.roundCostUpToHundredth)(usd * 100);
     };
     var GENJUTSU_USD_PER_SECOND = {
@@ -14633,8 +15829,8 @@ var require_mediaPricing = __commonJS({
       "higgsfield-marketing-studio-image": { baseCost: 7, calculateCost: marketingStudioCredits },
       "higgsfield-marketing-studio-image-flare": { baseCost: 2, calculateCost: marketingStudio25Credits },
       "higgsfield-marketing-studio-image-sunburst": { baseCost: 2, calculateCost: marketingStudio25Credits },
-      "higgsfield-genjutsu-motion-transfer": { baseCost: 1022, calculateCost: genjutsuListCredits(true) },
-      "higgsfield-genjutsu-object-swap": { baseCost: 2043, calculateCost: genjutsuListCredits(false) },
+      "higgsfield-genjutsu-motion-transfer": { baseCost: 1022, calculateCost: genjutsuListCredits },
+      "higgsfield-genjutsu-object-swap": { baseCost: 2043, calculateCost: genjutsuListCredits },
       // Genjutsu Light (BV-471) : 720p, 15 s de source non mesurée, remise −50 %.
       "higgsfield-genjutsu-light-motion-transfer": { baseCost: 150, calculateCost: genjutsuLightCredits },
       "higgsfield-genjutsu-light-object-swap": { baseCost: 150, calculateCost: genjutsuLightCredits },
@@ -14665,6 +15861,10 @@ var require_mediaPricing = __commonJS({
       "gpt-image-2-6-sunburst-edit": { baseCost: gptImage26_1.GPT_IMAGE_26_EDIT_BASE_COST, calculateCost: gpt26Credits(true) },
       "flux-2-pro": { baseCost: 3, calculateCost: flux2ProCredits },
       // FLUX 3 Image (BV-342) : contrat flux3Image.ts.
+      "flux-3-1-image": { baseCost: 3, calculateCost: (inputs) => (0, flux31Image_1.flux31Credits)(false, inputs?.resolution) },
+      "flux-3-1-image-t2i": { baseCost: 3, calculateCost: (inputs) => (0, flux31Image_1.flux31Credits)(false, inputs?.resolution) },
+      "flux-3-1-fast": { baseCost: 2, calculateCost: (inputs) => (0, flux31Image_1.flux31Credits)(true, inputs?.resolution) },
+      "flux-3-1-fast-t2i": { baseCost: 2, calculateCost: (inputs) => (0, flux31Image_1.flux31Credits)(true, inputs?.resolution) },
       "flux-3-image": { baseCost: flux3Image_1.FLUX3_IMAGE_BASE_COST, calculateCost: (inputs) => (0, flux3Image_1.flux3ImageCreditCost)(inputs, "edit") },
       "flux-3-image-t2i": { baseCost: flux3Image_1.FLUX3_IMAGE_BASE_COST, calculateCost: (inputs) => (0, flux3Image_1.flux3ImageCreditCost)(inputs, "t2i") },
       // FLUX.3 Klein / Klein Base (BV-388) : contrat flux3Klein.ts.
@@ -14685,6 +15885,7 @@ var require_mediaPricing = __commonJS({
       "recraft-v4.1": { baseCost: recraftV41_1.RECRAFT_V41_VARIANTS["recraft-v4.1"].credits },
       "recraft-v4.1-vector": { baseCost: recraftV41_1.RECRAFT_V41_VARIANTS["recraft-v4.1-vector"].credits },
       "recraft-v4.1-flash": { baseCost: recraftV41_1.RECRAFT_V41_VARIANTS["recraft-v4.1-flash"].credits },
+      "recraft-v4.1-flash-v2": { baseCost: recraftV41_1.RECRAFT_V41_VARIANTS["recraft-v4.1-flash-v2"].credits },
       "recraft-v4.1-utility": { baseCost: recraftV41_1.RECRAFT_V41_VARIANTS["recraft-v4.1-utility"].credits },
       "recraft-v4.1-utility-pro": { baseCost: recraftV41_1.RECRAFT_V41_VARIANTS["recraft-v4.1-utility-pro"].credits },
       "ideogram-v4": { baseCost: 6, calculateCost: ideogramCredits(true) },
@@ -14958,6 +16159,9 @@ var require_mediaPricing = __commonJS({
       // BV-565 — LTX 2.5 Alpha Gen : palier du PETIT CÔTÉ mesuré (0,10 / 0,25 /
       // 1,00 $/s) × secondes MESURÉES. Sans mesure : pire palier × 31 s (devis :
       // 30 s + tolérance, seconde entamée), refus avant débit côté serveur.
+      "ltx-25-compositing-video": { baseCost: 3200, calculateCost: (inputs) => (0, ltx25Finishing_1.ltxFinishingCredits)("ltx-25-compositing-video", inputs) },
+      "ltx-25-shot-edit-video": { baseCost: 221, calculateCost: (inputs) => (0, ltx25Finishing_1.ltxFinishingCredits)("ltx-25-shot-edit-video", inputs) },
+      "ltx-25-hdr-video": { baseCost: 2400, calculateCost: (inputs) => (0, ltx25Finishing_1.ltxFinishingCredits)("ltx-25-hdr-video", inputs) },
       "ltx-25-alpha-gen-video": {
         baseCost: 3100,
         calculateCost: (inputs) => (0, ltx25AlphaGen_1.ltx25AlphaGenCreditCostFromInputs)(inputs)
@@ -15150,7 +16354,13 @@ var require_mediaPricing = __commonJS({
       "minimax-h3-max-styles-video": {
         baseCost: 40,
         calculateCost: (inputs) => (0, minimaxH3MaxStyles_1.h3MaxStylesCreditCost)({ duration: inputs.duration })
-      }
+      },
+      // BV-648 — voix par Fal : au caractère (Seed Audio : minute de sortie
+      // estimée). Plein tarif Fal, 1 cr = 0,01 $, arrondi au crédit supérieur.
+      ...Object.fromEntries(falAudio_1.FAL_AUDIO_MODEL_IDS.map((modelId) => [modelId, {
+        baseCost: (0, exports.creditsFromUsd)((0, falAudio_1.falAudioUsd)(modelId, {})),
+        calculateCost: (inputs) => (0, exports.creditsFromUsd)((0, falAudio_1.falAudioUsd)(modelId, inputs))
+      }]))
     };
   }
 });
@@ -15368,6 +16578,20 @@ var require_modelFamilies = __commonJS({
         displayName: "FLUX.2 Pro",
         iconUrl: "/models/flux100x100.png",
         variants: { t2i: "flux-2-pro", i2i: "flux-2-pro-edit" },
+        defaultVariant: "t2i"
+      },
+      "flux-3-1-image": {
+        id: "flux-3-1-image",
+        displayName: "FLUX 3.1 Image",
+        iconUrl: "/models/flux100x100.png",
+        variants: { t2i: "flux-3-1-image-t2i", i2i: "flux-3-1-image" },
+        defaultVariant: "t2i"
+      },
+      "flux-3-1-fast": {
+        id: "flux-3-1-fast",
+        displayName: "FLUX 3.1 Image Fast",
+        iconUrl: "/models/flux100x100.png",
+        variants: { t2i: "flux-3-1-fast-t2i", i2i: "flux-3-1-fast" },
         defaultVariant: "t2i"
       },
       "flux-3-image": {
@@ -18089,7 +19313,6 @@ var AI_PRICING = {
   "qwen/qwen3.7-flash": { baseCost: 3 },
   "z-ai/glm-5.3-flash": { baseCost: 4 },
   // 3 → 4 (BV-341) : tarif réel 0,15 $/Mtok
-  "google/gemini-2.5-flash": { baseCost: 4 },
   "google/gemini-3.7-flash": { baseCost: 6 },
   "openai/gpt-5.6-luna": { baseCost: 4 },
   "qwen/qwen3.8-flash": { baseCost: 4 },
@@ -18106,15 +19329,22 @@ var AI_PRICING = {
   "google/gemini-2.5-flash-lite": { baseCost: 3 },
   "google/gemini-3.1-flash-lite": { baseCost: 4 },
   "google/gemini-3.5-flash-lite": { baseCost: 4 },
-  "google/gemini-2.5-pro": { baseCost: 6 },
   "google/gemini-3.5-flash": { baseCost: 6 },
   "x-ai/grok-4.20": { baseCost: 6 },
   "qwen/qwen3.8-max-0902": { baseCost: 8 }
 };
+var RETIRED_MODEL_ALIASES = {
+  "x-ai/grok-4-fast": "x-ai/grok-4.20",
+  "anthropic/claude-3.5-sonnet": "anthropic/claude-sonnet-5",
+  "qwen/qwen3.8-max": "qwen/qwen3.8-max-0902",
+  "google/gemini-2.5-flash": "google/gemini-3.5-flash-lite",
+  "google/gemini-2.5-pro": "google/gemini-3.8-flash"
+};
 var calculateGenerationCost = (modelId, inputs = {}, ctx = {}) => {
   const prepared = (0, import_mediaPricing.preparePricingInputs)(inputs, ctx);
-  const { adapterId } = (0, import_modelFamilies.resolveModelVariant)(modelId, prepared);
-  const rule = AI_PRICING[adapterId] ?? AI_PRICING[modelId];
+  const billedId = RETIRED_MODEL_ALIASES[modelId] ?? modelId;
+  const { adapterId } = (0, import_modelFamilies.resolveModelVariant)(billedId, prepared);
+  const rule = AI_PRICING[adapterId] ?? AI_PRICING[billedId];
   if (!rule) return 1;
   if (rule.calculateCost) return rule.calculateCost(prepared);
   return rule.baseCost;
@@ -18160,11 +19390,11 @@ var estimateWorkflowCost = (workflow) => {
       total += calculateGenerationCost(modelId, node.inputs || {});
     }
     if (node.type === "anyLlm" || node.type === "imageDescriber") {
-      const modelId = String(node.inputs?.model || node.inputs?.modelId || "google/gemini-2.5-flash");
+      const modelId = String(node.inputs?.model || node.inputs?.modelId || "google/gemini-3.5-flash-lite");
       total += calculateGenerationCost(modelId, node.inputs || {});
     }
     if (node.type === "promptEnhancer") {
-      const modelId = String(node.inputs?.model || "google/gemini-2.5-flash");
+      const modelId = String(node.inputs?.model || "google/gemini-3.5-flash-lite");
       total += calculateGenerationCost(modelId, node.inputs || {});
     }
   }
@@ -19635,7 +20865,7 @@ var MockWorkflowTransport = class {
         label: "Prompt Enhancer",
         step: "node_complete",
         status: "success",
-        message: "Prompt enhanced with google/gemini-2.5-flash.",
+        message: "Prompt enhanced with google/gemini-3.5-flash-lite.",
         completedNodeCount: 1,
         totalNodeCount: 4,
         timestamp: "2026-04-05T10:00:02.000Z"
@@ -19688,7 +20918,7 @@ var MockWorkflowTransport = class {
             label: "Prompt Enhancer",
             kind: "text",
             text: "A premium editorial product shot, clean composition, luxury lighting.",
-            modelId: "google/gemini-2.5-flash",
+            modelId: "google/gemini-3.5-flash-lite",
             prompt: "Enhance the prompt"
           },
           {
@@ -20053,7 +21283,7 @@ var createProgram = (context, captureCommanderOutput) => {
       return command.options.some((option) => !option.hidden) ? term : term.replace(" [options]", "");
     }
   });
-  program.name("beemmvision").version("0.4.4").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
+  program.name("beemmvision").version("0.4.5").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
     // Both streams are tapped, because Commander picks the stream itself:
     // `--help` writes to stdout, while a bare command group and `help
     // <unknown>` write the very same help to stderr. The capture is only
