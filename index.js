@@ -4379,7 +4379,7 @@ var require_klingO3VideoToVideo = __commonJS({
       const input = {
         prompt,
         video_url: videoUrl,
-        keep_audio: dynamicInputs.keep_audio === void 0 ? true : Boolean(dynamicInputs.keep_audio)
+        keep_audio: (0, klingO3Shared_1.readKlingBoolean)(dynamicInputs.keep_audio, true)
       };
       if (referenceImages.length > 0)
         input.image_urls = referenceImages;
@@ -8940,7 +8940,7 @@ var require_klingV4 = __commonJS({
   "../packages/workflow-contracts/dist/klingV4.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.KLING_V4_EDIT_BASE_COST = exports.KLING_V4_BASE_COST = exports.KLING_V4_CLOSED_MESSAGE = exports.KLING_V4_MILLI_USD_PER_SECOND = exports.KLING_V4_MIN_INPUT_VIDEO_SECONDS = exports.KLING_V4_MAX_INPUT_VIDEO_SECONDS = exports.KLING_V4_MAX_SHOT_DURATION = exports.KLING_V4_MIN_SHOT_DURATION = exports.KLING_V4_MAX_SHOT_PROMPT_LENGTH = exports.KLING_V4_MAX_ELEMENT_VIEWS = exports.KLING_V4_MAX_VIDEO_ELEMENTS = exports.KLING_V4_MAX_ELEMENTS = exports.KLING_V4_MAX_REFERENCE_VIDEOS = exports.KLING_V4_MAX_REFERENCE_IMAGES = exports.KLING_V4_MAX_PROMPT_LENGTH = exports.KLING_V4_DEFAULT_ASPECT = exports.KLING_V4_R2V_ASPECTS = exports.KLING_V4_T2V_ASPECTS = exports.KLING_V4_DURATIONS = exports.KLING_V4_DEFAULT_DURATION = exports.KLING_V4_MAX_DURATION = exports.KLING_V4_MIN_DURATION = exports.KLING_V4_DEFAULT_RESOLUTION = exports.KLING_V4_RESOLUTIONS = exports.KLING_V4_FAL_MODEL_TO_ID = exports.KLING_V4_ALL_ENDPOINTS = exports.KLING_V4_ENDPOINT_TO_KIND = exports.KLING_V4_ENDPOINTS = exports.KLING_V4_MODEL_IDS = exports.KLING_V4_EDIT_MODEL_ID = exports.KLING_V4_MODEL_ID = exports.KLING_V4_API_OPEN = void 0;
+    exports.KLING_V4_EDIT_BASE_COST = exports.KLING_V4_BASE_COST = exports.firstKlingMediaUrl = exports.klingMediaUrls = exports.KLING_V4_CLOSED_MESSAGE = exports.KLING_V4_MILLI_USD_PER_SECOND = exports.KLING_V4_MIN_INPUT_VIDEO_SECONDS = exports.KLING_V4_MAX_INPUT_VIDEO_SECONDS = exports.KLING_V4_MAX_SHOT_DURATION = exports.KLING_V4_MIN_SHOT_DURATION = exports.KLING_V4_MAX_SHOT_PROMPT_LENGTH = exports.KLING_V4_MAX_ELEMENT_VIEWS = exports.KLING_V4_MAX_VIDEO_ELEMENTS = exports.KLING_V4_MAX_ELEMENTS = exports.KLING_V4_MAX_REFERENCE_VIDEOS = exports.KLING_V4_MAX_REFERENCE_IMAGES = exports.KLING_V4_MAX_PROMPT_LENGTH = exports.KLING_V4_DEFAULT_ASPECT = exports.KLING_V4_R2V_ASPECTS = exports.KLING_V4_T2V_ASPECTS = exports.KLING_V4_DURATIONS = exports.KLING_V4_DEFAULT_DURATION = exports.KLING_V4_MAX_DURATION = exports.KLING_V4_MIN_DURATION = exports.KLING_V4_DEFAULT_RESOLUTION = exports.KLING_V4_RESOLUTIONS = exports.KLING_V4_FAL_MODEL_TO_ID = exports.KLING_V4_ALL_ENDPOINTS = exports.KLING_V4_ENDPOINT_TO_KIND = exports.KLING_V4_ENDPOINTS = exports.KLING_V4_MODEL_IDS = exports.KLING_V4_EDIT_MODEL_ID = exports.KLING_V4_MODEL_ID = exports.KLING_V4_API_OPEN = void 0;
     exports.klingV4ClosedRejection = klingV4ClosedRejection;
     exports.assertKlingV4Open = assertKlingV4Open;
     exports.isKlingV4Endpoint = isKlingV4Endpoint;
@@ -8951,6 +8951,7 @@ var require_klingV4 = __commonJS({
     exports.normalizeKlingV4T2vAspectRatio = normalizeKlingV4T2vAspectRatio;
     exports.normalizeKlingV4R2vAspectRatio = normalizeKlingV4R2vAspectRatio;
     exports.clampKlingV4Prompt = clampKlingV4Prompt;
+    exports.klingEditClips = klingEditClips;
     exports.klingV4ReferenceVideos = klingV4ReferenceVideos;
     exports.normalizeKlingV4Elements = normalizeKlingV4Elements;
     exports.klingV4HasElementVideo = klingV4HasElementVideo;
@@ -9067,7 +9068,7 @@ var require_klingV4 = __commonJS({
       const boundary = Math.max(hard.lastIndexOf(" "), hard.lastIndexOf("\n"));
       return (boundary >= Math.floor(exports.KLING_V4_MAX_PROMPT_LENGTH * 0.85) ? hard.slice(0, boundary) : hard).trim();
     }
-    var urlsOf = (value) => {
+    var klingMediaUrls = (value) => {
       const out = [];
       const push = (v) => {
         if (typeof v === "string") {
@@ -9084,14 +9085,16 @@ var require_klingV4 = __commonJS({
       push(value);
       return Array.from(new Set(out));
     };
-    var firstUrlOf = (inputs, keys) => {
+    exports.klingMediaUrls = klingMediaUrls;
+    var firstKlingMediaUrl = (inputs, keys) => {
       for (const key of keys) {
-        const url = urlsOf(inputs[key])[0];
+        const url = (0, exports.klingMediaUrls)(inputs[key])[0];
         if (url)
           return url;
       }
       return void 0;
     };
+    exports.firstKlingMediaUrl = firstKlingMediaUrl;
     var REFERENCE_IMAGE_KEYS = ["reference_image_urls", "reference_images", "reference_image", "reference_image_url"];
     var REFERENCE_VIDEO_KEYS = [
       "video_urls",
@@ -9103,8 +9106,14 @@ var require_klingV4 = __commonJS({
     var START_KEYS = ["start_image", "start_image_url", "image_url"];
     var END_KEYS = ["end_image", "end_image_url"];
     var SOURCE_VIDEO_KEYS = ["video_url", "video_urls", "video", "videos"];
+    function klingEditClips(dynamicInputs) {
+      const ordered = (0, exports.klingMediaUrls)(SOURCE_VIDEO_KEYS.map((key) => dynamicInputs[key]));
+      const source = ordered[0];
+      const videos = (0, exports.klingMediaUrls)([...ordered.slice(1), ...REFERENCE_VIDEO_KEYS.map((key) => dynamicInputs[key])]).filter((url) => url !== source);
+      return { source, videos };
+    }
     function klingV4ReferenceVideos(inputs = {}) {
-      return urlsOf(REFERENCE_VIDEO_KEYS.map((key) => inputs[key])).slice(0, exports.KLING_V4_MAX_REFERENCE_VIDEOS);
+      return (0, exports.klingMediaUrls)(REFERENCE_VIDEO_KEYS.map((key) => inputs[key])).slice(0, exports.KLING_V4_MAX_REFERENCE_VIDEOS);
     }
     function normalizeKlingV4Elements(raw, kind) {
       if (isBlank(raw))
@@ -9118,9 +9127,9 @@ var require_klingV4 = __commonJS({
           break;
         const entry = raw[i];
         const record = entry && typeof entry === "object" && !Array.isArray(entry) ? entry : null;
-        const frontal = record ? urlsOf(record.frontal_image_url)[0] : void 0;
-        const views = record ? urlsOf(record.reference_image_urls).filter((u) => u !== frontal).slice(0, exports.KLING_V4_MAX_ELEMENT_VIEWS) : [];
-        const video = kind === "r2v" && record ? urlsOf(record.video_url)[0] : void 0;
+        const frontal = record ? (0, exports.klingMediaUrls)(record.frontal_image_url)[0] : void 0;
+        const views = record ? (0, exports.klingMediaUrls)(record.reference_image_urls).filter((u) => u !== frontal).slice(0, exports.KLING_V4_MAX_ELEMENT_VIEWS) : [];
+        const video = kind === "r2v" && record ? (0, exports.klingMediaUrls)(record.video_url)[0] : void 0;
         if (kind === "edit" && (!frontal || views.length === 0)) {
           return {
             elements: [],
@@ -9183,21 +9192,22 @@ var require_klingV4 = __commonJS({
     }
     function resolveKlingV4Media(params) {
       const dynamicInputs = params.dynamicInputs ?? {};
-      const references = urlsOf(REFERENCE_IMAGE_KEYS.map((key) => dynamicInputs[key]));
+      const references = (0, exports.klingMediaUrls)(REFERENCE_IMAGE_KEYS.map((key) => dynamicInputs[key]));
       const videos = klingV4ReferenceVideos(dynamicInputs);
       const { elements, problem } = normalizeKlingV4Elements(dynamicInputs.elements, "r2v");
-      const namedStart = firstUrlOf(dynamicInputs, START_KEYS);
-      const namedEnd = firstUrlOf(dynamicInputs, END_KEYS);
+      const namedStart = (0, exports.firstKlingMediaUrl)(dynamicInputs, START_KEYS);
+      const namedEnd = (0, exports.firstKlingMediaUrl)(dynamicInputs, END_KEYS);
       const named = namedStart !== void 0 || namedEnd !== void 0;
-      const positional = urlsOf(params.imageUrls).filter((url) => !references.includes(url));
+      const middle = (0, exports.klingMediaUrls)(dynamicInputs.middle_image_urls);
+      const positional = (0, exports.klingMediaUrls)(params.imageUrls).filter((url) => !references.includes(url) && !middle.includes(url));
       const rawStart = named ? namedStart : positional[0];
       const rawEnd = named ? namedEnd : positional[1];
       const start = rawStart ?? rawEnd;
       const end = rawStart && rawEnd && rawEnd !== rawStart ? rawEnd : void 0;
-      if (references.length > 0 || videos.length > 0 || elements.length > 0 || problem) {
-        const room = exports.KLING_V4_MAX_REFERENCE_IMAGES - (start ? 1 : 0);
-        const images = Array.from(/* @__PURE__ */ new Set([...references, ...end ? [end] : []])).filter((url) => url !== start).slice(0, room);
-        return { kind: "r2v", start, images, videos, elements, ...problem ? { problem } : {} };
+      if (references.length > 0 || videos.length > 0 || elements.length > 0 || problem || !start && middle.length > 0) {
+        const room = exports.KLING_V4_MAX_REFERENCE_IMAGES - Number(Boolean(rawStart)) - Number(Boolean(rawEnd));
+        const images = references.filter((url) => url !== rawStart && url !== rawEnd).slice(0, room);
+        return { kind: "r2v", start: rawStart, end: rawEnd, images, videos, elements, ...problem ? { problem } : {} };
       }
       if (start)
         return { kind: "i2v", start, end, images: [], videos: [], elements: [] };
@@ -9205,14 +9215,14 @@ var require_klingV4 = __commonJS({
     }
     function resolveKlingV4EditMedia(params) {
       const dynamicInputs = params.dynamicInputs ?? {};
-      const source = urlsOf(SOURCE_VIDEO_KEYS.map((key) => dynamicInputs[key]))[0];
-      const images = urlsOf([
+      const { source, videos } = klingEditClips(dynamicInputs);
+      const images = (0, exports.klingMediaUrls)([
         ...REFERENCE_IMAGE_KEYS.map((key) => dynamicInputs[key]),
         dynamicInputs.image_urls,
         params.imageUrls
       ]).slice(0, exports.KLING_V4_MAX_REFERENCE_IMAGES);
       const { elements, problem } = normalizeKlingV4Elements(dynamicInputs.elements, "edit");
-      return { source, images, elements, ...problem ? { problem } : {} };
+      return { source, videos, images, elements, problem: videos.length > 4 ? "Kling Edit accepte quatre vid\xE9os de r\xE9f\xE9rence en plus de la source." : problem };
     }
     var creditsFor = (milliUsd) => Math.ceil(Math.round(milliUsd / 10 * 1e6) / 1e6);
     var measuredSeconds = (raw) => typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : void 0;
@@ -9240,7 +9250,7 @@ var require_klingV4 = __commonJS({
           resolution,
           hdr: inputs.hdr,
           videoPriced: true,
-          outputSeconds: requested ?? source,
+          outputSeconds: requested ?? measuredSeconds(Array.isArray(inputs.editClipSeconds) ? inputs.editClipSeconds[0] : void 0) ?? source,
           inputSeconds: source
         });
       }
@@ -9300,6 +9310,18 @@ var require_klingV4 = __commonJS({
         if (!text.trim())
           throw refusal("Kling 4.0 (\xE9dition) n\xE9cessite une consigne (prompt).");
         const input2 = { prompt: text, video_url: media2.source, resolution: palier };
+        if (media2.videos.length)
+          input2.video_urls = media2.videos;
+        if ((0, klingO3Shared_1.readKlingBoolean)(dynamicInputs.keep_audio, false))
+          input2.keep_audio = true;
+        const start = (0, exports.firstKlingMediaUrl)(dynamicInputs, START_KEYS);
+        const end = (0, exports.firstKlingMediaUrl)(dynamicInputs, END_KEYS);
+        if (start)
+          input2.start_image_url = start;
+        if (end)
+          input2.end_image_url = end;
+        if (dynamicInputs.aspect_ratio)
+          input2.aspect_ratio = normalizeKlingV4R2vAspectRatio(dynamicInputs.aspect_ratio);
         if (hdr)
           input2.hdr = true;
         const duration = normalizeKlingV4EditDuration(dynamicInputs.duration);
@@ -9309,6 +9331,7 @@ var require_klingV4 = __commonJS({
           input2.image_urls = media2.images;
         if (media2.elements.length > 0)
           input2.elements = media2.elements;
+        applyOrderedFrames(input2, dynamicInputs.middle_image_urls);
         return { falModelId: exports.KLING_V4_ENDPOINTS.edit, input: input2 };
       }
       const media = resolveKlingV4Media({ imageUrls, dynamicInputs });
@@ -9321,30 +9344,51 @@ var require_klingV4 = __commonJS({
         input.aspect_ratio = normalizeKlingV4R2vAspectRatio(requestedAspect);
         if (media.start)
           input.start_image_url = media.start;
+        if (media.end)
+          input.end_image_url = media.end;
         if (media.images.length > 0)
           input.image_urls = media.images;
-        if (media.videos.length > 0)
+        if (media.videos.length > 0) {
           input.video_urls = media.videos;
+          if ((0, klingO3Shared_1.readKlingBoolean)(dynamicInputs.keep_audio, false))
+            input.keep_audio = true;
+        }
         if (media.elements.length > 0)
           input.elements = media.elements;
+        applyOrderedFrames(input, dynamicInputs.middle_image_urls);
         return { falModelId: exports.KLING_V4_ENDPOINTS.r2v, input };
       }
       if (media.kind === "i2v") {
         input.start_image_url = media.start;
         if (media.end)
           input.end_image_url = media.end;
+        applyOrderedFrames(input, dynamicInputs.middle_image_urls);
         return { falModelId: exports.KLING_V4_ENDPOINTS.i2v, input };
       }
       input.aspect_ratio = normalizeKlingV4T2vAspectRatio(requestedAspect);
       return { falModelId: exports.KLING_V4_ENDPOINTS.t2v, input };
     }
+    function applyOrderedFrames(input, rawMiddle) {
+      const anchors = (0, exports.klingMediaUrls)([input.start_image_url, input.end_image_url]);
+      const middle = (0, exports.klingMediaUrls)(rawMiddle).filter((url) => !anchors.includes(url)).slice(0, 8);
+      const frames = /* @__PURE__ */ new Set([...anchors, ...middle]);
+      const refs = (0, exports.klingMediaUrls)(input.image_urls).filter((url) => !frames.has(url)).slice(0, exports.KLING_V4_MAX_REFERENCE_IMAGES - frames.size);
+      if (middle.length)
+        input.middle_image_urls = middle;
+      else
+        delete input.middle_image_urls;
+      if (refs.length)
+        input.image_urls = refs;
+      else
+        delete input.image_urls;
+    }
     var MEDIA_FIELDS_BY_KIND = {
       t2v: [],
-      i2v: ["start_image_url", "end_image_url"],
-      r2v: ["start_image_url", "image_urls", "video_urls", "elements"],
-      edit: ["video_url", "image_urls", "elements"]
+      i2v: ["start_image_url", "end_image_url", "middle_image_urls"],
+      r2v: ["middle_image_urls", "start_image_url", "end_image_url", "image_urls", "video_urls", "elements"],
+      edit: ["middle_image_urls", "start_image_url", "end_image_url", "video_url", "video_urls", "image_urls", "elements"]
     };
-    var ALL_MEDIA_FIELDS = ["start_image_url", "end_image_url", "image_urls", "video_urls", "video_url", "elements"];
+    var ALL_MEDIA_FIELDS = ["middle_image_urls", "start_image_url", "end_image_url", "image_urls", "video_urls", "video_url", "elements"];
     function hardenKlingV4ProxyInput(falModelId, input) {
       const kind = klingV4KindFromEndpoint(falModelId);
       if (!kind || !input || typeof input !== "object" || Array.isArray(input))
@@ -9361,7 +9405,10 @@ var require_klingV4 = __commonJS({
         delete input.hdr;
       if (kind === "edit") {
         delete input.multi_prompt;
-        delete input.aspect_ratio;
+        if (input.aspect_ratio)
+          input.aspect_ratio = normalizeKlingV4R2vAspectRatio(input.aspect_ratio);
+        else
+          delete input.aspect_ratio;
         const duration = normalizeKlingV4EditDuration(input.duration);
         if (duration === void 0)
           delete input.duration;
@@ -9391,22 +9438,19 @@ var require_klingV4 = __commonJS({
       for (const key of ["start_image_url", "end_image_url", "video_url"]) {
         if (!kept.has(key))
           continue;
-        const url = urlsOf(input[key])[0];
+        const url = (0, exports.klingMediaUrls)(input[key])[0];
         if (url)
           input[key] = url;
         else
           delete input[key];
       }
+      if (kind !== "t2v")
+        applyOrderedFrames(input, input.middle_image_urls);
+      if (kind === "t2v" || kind === "i2v")
+        delete input.keep_audio;
       if (kind === "i2v" && input.end_image_url === input.start_image_url)
         delete input.end_image_url;
       if (kind === "r2v" || kind === "edit") {
-        const start = typeof input.start_image_url === "string" ? input.start_image_url : void 0;
-        const room = exports.KLING_V4_MAX_REFERENCE_IMAGES - (start ? 1 : 0);
-        const images = urlsOf(input.image_urls).filter((url) => url !== start).slice(0, room);
-        if (images.length > 0)
-          input.image_urls = images;
-        else
-          delete input.image_urls;
         const normalized = normalizeKlingV4Elements(input.elements, kind);
         if (!normalized.problem) {
           if (normalized.elements.length > 0)
@@ -9414,9 +9458,11 @@ var require_klingV4 = __commonJS({
           else
             delete input.elements;
         }
-      }
-      if (kind === "r2v") {
-        const videos = urlsOf(input.video_urls).slice(0, exports.KLING_V4_MAX_REFERENCE_VIDEOS);
+        const videos = (0, exports.klingMediaUrls)(input.video_urls).filter((url) => kind !== "edit" || url !== input.video_url).slice(0, kind === "edit" ? 4 : exports.KLING_V4_MAX_REFERENCE_VIDEOS);
+        if ((kind === "edit" || videos.length > 0) && (0, klingO3Shared_1.readKlingBoolean)(input.keep_audio, false))
+          input.keep_audio = true;
+        else
+          delete input.keep_audio;
         if (videos.length > 0)
           input.video_urls = videos;
         else
@@ -9435,7 +9481,7 @@ var require_klingV4 = __commonJS({
       if (kind === "edit") {
         if (!hasPrompt)
           return "Kling 4.0 (\xE9dition) n\xE9cessite une consigne (prompt).";
-        if (!urlsOf(record.video_url)[0])
+        if (!(0, exports.klingMediaUrls)(record.video_url)[0])
           return "Kling 4.0 (\xE9dition) n\xE9cessite une vid\xE9o \xE0 \xE9diter (video_url).";
         return normalizeKlingV4Elements(record.elements, "edit").problem ?? null;
       }
@@ -9444,7 +9490,7 @@ var require_klingV4 = __commonJS({
         return storyboard.problem;
       if (!hasPrompt && !storyboard.shots)
         return "Kling 4.0 n\xE9cessite un prompt (ou un storyboard multi_prompt).";
-      if (kind === "i2v" && !urlsOf(record.start_image_url)[0]) {
+      if (kind === "i2v" && !(0, exports.klingMediaUrls)(record.start_image_url)[0]) {
         return "Kling 4.0 (image \u2192 vid\xE9o) n\xE9cessite une image de d\xE9part.";
       }
       if (kind === "r2v")
@@ -9453,14 +9499,20 @@ var require_klingV4 = __commonJS({
     }
     var SECONDS_TOLERANCE = 1e-3;
     var MAX_SECONDS_MARGIN_PER_CLIP = 0.25;
-    function klingV4MeasuredRefusal(falModelId, payload, videoSeconds) {
+    function klingV4MeasuredRefusal(falModelId, payload, videoSeconds, editClipSeconds) {
       const kind = klingV4KindFromEndpoint(falModelId);
+      if (kind === "edit" && (0, exports.klingMediaUrls)(payload?.video_urls).length > 0) {
+        const clips = (0, exports.klingMediaUrls)(payload.video_urls).length + 1;
+        if (editClipSeconds?.length !== clips || editClipSeconds.some((seconds2) => !Number.isFinite(seconds2) || seconds2 < 3 - SECONDS_TOLERANCE)) {
+          return "Chaque vid\xE9o doit \xEAtre mesurable et durer au moins 3 s pour une \xE9dition multi-vid\xE9o.";
+        }
+      }
       if (!kind || typeof videoSeconds !== "number" || !Number.isFinite(videoSeconds) || videoSeconds < 0)
         return null;
       const record = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
       const seconds = (n) => `${(Math.round(n * 100) / 100).toString().replace(".", ",")} s`;
       if (kind === "edit") {
-        if (!urlsOf(record.video_url)[0])
+        if (!(0, exports.klingMediaUrls)(record.video_url)[0])
           return null;
         if (videoSeconds < exports.KLING_V4_MIN_INPUT_VIDEO_SECONDS - SECONDS_TOLERANCE) {
           return `Kling 4.0 (\xE9dition) : la vid\xE9o \xE0 \xE9diter doit durer au moins 3 s (ici ${seconds(videoSeconds)}).`;
@@ -9472,7 +9524,7 @@ var require_klingV4 = __commonJS({
       }
       if (kind !== "r2v")
         return null;
-      const videos = urlsOf(record.video_urls);
+      const videos = (0, exports.klingMediaUrls)(record.video_urls);
       if (videos.length === 0)
         return null;
       if (videoSeconds < exports.KLING_V4_MIN_INPUT_VIDEO_SECONDS * videos.length - SECONDS_TOLERANCE) {
@@ -9528,6 +9580,7 @@ var require_klingV4Flash = __commonJS({
     exports.hardenKlingV4FlashProxyInput = hardenKlingV4FlashProxyInput;
     exports.klingV4FlashProxyRefusal = klingV4FlashProxyRefusal;
     exports.klingV4FlashMeasuredRefusal = klingV4FlashMeasuredRefusal;
+    var klingO3Shared_1 = require_klingO3Shared();
     var klingV4_1 = require_klingV4();
     var klingV4FlashSwitch_1 = require_klingV4FlashSwitch();
     Object.defineProperty(exports, "KLING_V4_FLASH_OPEN", { enumerable: true, get: function() {
@@ -9657,31 +9710,6 @@ var require_klingV4Flash = __commonJS({
     exports.normalizeKlingV4FlashR2vAspectRatio = normalizeKlingV4FlashR2vAspectRatio;
     var clampKlingV4FlashPrompt = (prompt) => (0, klingV4_1.clampKlingV4Prompt)(prompt);
     exports.clampKlingV4FlashPrompt = clampKlingV4FlashPrompt;
-    var urlsOf = (value) => {
-      const out = [];
-      const push = (v) => {
-        if (typeof v === "string") {
-          if (v.trim())
-            out.push(v.trim());
-        } else if (Array.isArray(v)) {
-          v.forEach(push);
-        } else if (v && typeof v === "object") {
-          const record = v;
-          push(record.image_url);
-          push(record.url);
-        }
-      };
-      push(value);
-      return Array.from(new Set(out));
-    };
-    var firstUrlOf = (inputs, keys) => {
-      for (const key of keys) {
-        const url = urlsOf(inputs[key])[0];
-        if (url)
-          return url;
-      }
-      return void 0;
-    };
     var REFERENCE_IMAGE_KEYS = ["reference_image_urls", "reference_images", "reference_image", "reference_image_url"];
     var REFERENCE_VIDEO_KEYS = [
       "video_urls",
@@ -9692,9 +9720,8 @@ var require_klingV4Flash = __commonJS({
     ];
     var START_KEYS = ["start_image", "start_image_url", "image_url"];
     var END_KEYS = ["end_image", "end_image_url"];
-    var SOURCE_VIDEO_KEYS = ["video_url", "video_urls", "video", "videos"];
     function klingV4FlashReferenceVideos(inputs = {}) {
-      return urlsOf(REFERENCE_VIDEO_KEYS.map((key) => inputs[key])).slice(0, exports.KLING_V4_FLASH_MAX_REFERENCE_VIDEOS);
+      return (0, klingV4_1.klingMediaUrls)(REFERENCE_VIDEO_KEYS.map((key) => inputs[key])).slice(0, exports.KLING_V4_FLASH_MAX_REFERENCE_VIDEOS);
     }
     function normalizeKlingV4FlashElements(raw) {
       if (isBlank(raw))
@@ -9708,9 +9735,9 @@ var require_klingV4Flash = __commonJS({
           break;
         const entry = raw[i];
         const record = entry && typeof entry === "object" && !Array.isArray(entry) ? entry : null;
-        const frontal = record ? urlsOf(record.frontal_image_url)[0] : void 0;
-        const views = record ? urlsOf(record.reference_image_urls).filter((u) => u !== frontal).slice(0, exports.KLING_V4_FLASH_MAX_ELEMENT_VIEWS) : [];
-        const video = record ? urlsOf(record.video_url)[0] : void 0;
+        const frontal = record ? (0, klingV4_1.klingMediaUrls)(record.frontal_image_url)[0] : void 0;
+        const views = record ? (0, klingV4_1.klingMediaUrls)(record.reference_image_urls).filter((u) => u !== frontal).slice(0, exports.KLING_V4_FLASH_MAX_ELEMENT_VIEWS) : [];
+        const video = record ? (0, klingV4_1.klingMediaUrls)(record.video_url)[0] : void 0;
         if (!frontal && !video) {
           return {
             elements: [],
@@ -9738,13 +9765,13 @@ var require_klingV4Flash = __commonJS({
     }
     function resolveKlingV4FlashMedia(params) {
       const dynamicInputs = params.dynamicInputs ?? {};
-      const references = urlsOf(REFERENCE_IMAGE_KEYS.map((key) => dynamicInputs[key]));
+      const references = (0, klingV4_1.klingMediaUrls)(REFERENCE_IMAGE_KEYS.map((key) => dynamicInputs[key]));
       const videos = klingV4FlashReferenceVideos(dynamicInputs);
       const { elements, problem } = normalizeKlingV4FlashElements(dynamicInputs.elements);
-      const namedStart = firstUrlOf(dynamicInputs, START_KEYS);
-      const namedEnds = urlsOf(END_KEYS.map((key) => dynamicInputs[key]));
+      const namedStart = (0, klingV4_1.firstKlingMediaUrl)(dynamicInputs, START_KEYS);
+      const namedEnds = (0, klingV4_1.klingMediaUrls)(END_KEYS.map((key) => dynamicInputs[key]));
       const named = namedStart !== void 0 || namedEnds.length > 0;
-      const positional = urlsOf(params.imageUrls).filter((url) => !references.includes(url));
+      const positional = (0, klingV4_1.klingMediaUrls)(params.imageUrls).filter((url) => !references.includes(url));
       const frames = named ? [...namedStart ? [namedStart] : [], ...namedEnds] : positional;
       const start = frames[0];
       const extra = frames.slice(1).filter((url) => url !== start);
@@ -9761,14 +9788,14 @@ var require_klingV4Flash = __commonJS({
     }
     function resolveKlingV4FlashEditMedia(params) {
       const dynamicInputs = params.dynamicInputs ?? {};
-      const source = urlsOf(SOURCE_VIDEO_KEYS.map((key) => dynamicInputs[key]))[0];
-      const images = urlsOf([
+      const { source, videos } = (0, klingV4_1.klingEditClips)(dynamicInputs);
+      const images = (0, klingV4_1.klingMediaUrls)([
         ...REFERENCE_IMAGE_KEYS.map((key) => dynamicInputs[key]),
         dynamicInputs.image_urls,
         params.imageUrls
       ]).slice(0, exports.KLING_V4_FLASH_MAX_REFERENCE_IMAGES);
       const { elements, problem } = normalizeKlingV4FlashElements(dynamicInputs.elements);
-      return { source, images, elements, ...problem ? { problem } : {} };
+      return { source, videos, images, elements, problem: videos.length > 4 ? "Kling Edit accepte quatre vid\xE9os de r\xE9f\xE9rence en plus de la source." : problem };
     }
     var creditsFor = (milliUsdPerSecond, seconds) => Math.ceil(Math.round(milliUsdPerSecond * seconds / 10 * 1e6) / 1e6);
     var measuredSeconds = (raw) => typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? Math.round(raw * 1e6) / 1e6 : void 0;
@@ -9793,9 +9820,11 @@ var require_klingV4Flash = __commonJS({
             inputSeconds: exports.KLING_V4_FLASH_MAX_INPUT_VIDEO_SECONDS
           });
         }
-        const source = billedMeasuredSeconds(measured, 1);
+        const clipSeconds = Array.isArray(inputs.editClipSeconds) ? inputs.editClipSeconds : [];
+        const source = billedMeasuredSeconds(measuredSeconds(clipSeconds[0]) ?? measured, 1);
+        const combined = billedMeasuredSeconds(measured, Math.max(1, clipSeconds.length));
         const elementVideo2 = klingV4FlashHasElementVideo(normalizeKlingV4FlashElements(inputs.elements).elements);
-        const inputSeconds2 = elementVideo2 ? Math.max(source, exports.KLING_V4_FLASH_MAX_INPUT_VIDEO_SECONDS) : source;
+        const inputSeconds2 = elementVideo2 ? Math.max(combined, exports.KLING_V4_FLASH_MAX_INPUT_VIDEO_SECONDS) : combined;
         return klingV4FlashCreditCost({ videoPriced: true, outputSeconds: requested ?? source, inputSeconds: inputSeconds2 });
       }
       const outputSeconds = normalizeKlingV4FlashDuration(inputs.duration);
@@ -9835,6 +9864,10 @@ var require_klingV4Flash = __commonJS({
         if (!text.trim())
           throw refusal("Kling 4.0 Flash (\xE9dition) n\xE9cessite une consigne (prompt).");
         const input2 = { prompt: text, video_url: media2.source, resolution: palier };
+        if (media2.videos.length)
+          input2.video_urls = media2.videos;
+        if ((0, klingO3Shared_1.readKlingBoolean)(dynamicInputs.keep_audio, false))
+          input2.keep_audio = true;
         const duration2 = normalizeKlingV4FlashEditDuration(dynamicInputs.duration);
         if (duration2 !== void 0)
           input2.duration = duration2;
@@ -9863,8 +9896,11 @@ var require_klingV4Flash = __commonJS({
           input.start_image_url = media.start;
         if (media.images.length > 0)
           input.image_urls = media.images;
-        if (media.videos.length > 0)
+        if (media.videos.length > 0) {
           input.video_urls = media.videos;
+          if ((0, klingO3Shared_1.readKlingBoolean)(dynamicInputs.keep_audio, false))
+            input.keep_audio = true;
+        }
         if (media.elements.length > 0)
           input.elements = media.elements;
         return { falModelId: exports.KLING_V4_FLASH_ENDPOINTS.r2v, input };
@@ -9880,7 +9916,7 @@ var require_klingV4Flash = __commonJS({
       t2v: [],
       i2v: ["start_image_url"],
       r2v: ["start_image_url", "image_urls", "video_urls", "elements"],
-      edit: ["video_url", "image_urls", "elements"]
+      edit: ["video_url", "video_urls", "image_urls", "elements"]
     };
     var ALL_MEDIA_FIELDS = ["start_image_url", "end_image_url", "image_urls", "video_urls", "video_url", "elements"];
     function hardenKlingV4FlashProxyInput(falModelId, input) {
@@ -9920,7 +9956,7 @@ var require_klingV4Flash = __commonJS({
       for (const key of ["start_image_url", "video_url"]) {
         if (!kept.has(key))
           continue;
-        const url = urlsOf(input[key])[0];
+        const url = (0, klingV4_1.klingMediaUrls)(input[key])[0];
         if (url)
           input[key] = url;
         else
@@ -9929,7 +9965,7 @@ var require_klingV4Flash = __commonJS({
       if (kind === "r2v" || kind === "edit") {
         const start = typeof input.start_image_url === "string" ? input.start_image_url : void 0;
         const room = exports.KLING_V4_FLASH_MAX_REFERENCE_IMAGES - (start ? 1 : 0);
-        const images = urlsOf(input.image_urls).filter((url) => url !== start).slice(0, room);
+        const images = (0, klingV4_1.klingMediaUrls)(input.image_urls).filter((url) => url !== start).slice(0, room);
         if (images.length > 0)
           input.image_urls = images;
         else
@@ -9942,8 +9978,12 @@ var require_klingV4Flash = __commonJS({
             delete input.elements;
         }
       }
-      if (kind === "r2v") {
-        const videos = urlsOf(input.video_urls).slice(0, exports.KLING_V4_FLASH_MAX_REFERENCE_VIDEOS);
+      if (kind === "r2v" || kind === "edit") {
+        const videos = (0, klingV4_1.klingMediaUrls)(input.video_urls).filter((url) => kind !== "edit" || url !== input.video_url).slice(0, kind === "edit" ? 4 : exports.KLING_V4_FLASH_MAX_REFERENCE_VIDEOS);
+        if ((kind === "edit" || videos.length > 0) && (0, klingO3Shared_1.readKlingBoolean)(input.keep_audio, false))
+          input.keep_audio = true;
+        else
+          delete input.keep_audio;
         if (videos.length > 0)
           input.video_urls = videos;
         else
@@ -9960,12 +10000,12 @@ var require_klingV4Flash = __commonJS({
       if (kind === "edit") {
         if (!hasPrompt)
           return "Kling 4.0 Flash (\xE9dition) n\xE9cessite une consigne (prompt).";
-        if (!urlsOf(record.video_url)[0])
+        if (!(0, klingV4_1.klingMediaUrls)(record.video_url)[0])
           return "Kling 4.0 Flash (\xE9dition) n\xE9cessite une vid\xE9o \xE0 \xE9diter (video_url).";
         return normalizeKlingV4FlashElements(record.elements).problem ?? null;
       }
       if (kind === "i2v") {
-        return urlsOf(record.start_image_url)[0] ? null : "Kling 4.0 Flash (image \u2192 vid\xE9o) n\xE9cessite une image de d\xE9part.";
+        return (0, klingV4_1.klingMediaUrls)(record.start_image_url)[0] ? null : "Kling 4.0 Flash (image \u2192 vid\xE9o) n\xE9cessite une image de d\xE9part.";
       }
       if (!hasPrompt)
         return "Kling 4.0 Flash n\xE9cessite un prompt.";
@@ -9975,15 +10015,21 @@ var require_klingV4Flash = __commonJS({
     }
     var SECONDS_TOLERANCE = 1e-3;
     var MAX_SECONDS_MARGIN_PER_CLIP = exports.KLING_V4_FLASH_SECONDS_TOLERANCE_PER_CLIP;
-    function klingV4FlashMeasuredRefusal(falModelId, payload, videoSeconds) {
+    function klingV4FlashMeasuredRefusal(falModelId, payload, videoSeconds, editClipSeconds) {
       const kind = klingV4FlashKindFromEndpoint(falModelId);
+      if (kind === "edit" && (0, klingV4_1.klingMediaUrls)(payload?.video_urls).length > 0) {
+        const clips = (0, klingV4_1.klingMediaUrls)(payload.video_urls).length + 1;
+        if (editClipSeconds?.length !== clips || editClipSeconds.some((seconds2) => !Number.isFinite(seconds2) || seconds2 < 3 - SECONDS_TOLERANCE)) {
+          return "Chaque vid\xE9o doit \xEAtre mesurable et durer au moins 3 s pour une \xE9dition multi-vid\xE9o.";
+        }
+      }
       if (!kind || typeof videoSeconds !== "number" || !Number.isFinite(videoSeconds) || videoSeconds < 0)
         return null;
       const record = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
       const seconds = (n) => `${(Math.round(n * 100) / 100).toString().replace(".", ",")} s`;
       const elementVideos = normalizeKlingV4FlashElements(record.elements).elements.filter((e) => e.video_url).length;
       if (kind === "edit") {
-        if (!urlsOf(record.video_url)[0])
+        if (!(0, klingV4_1.klingMediaUrls)(record.video_url)[0])
           return null;
         if (videoSeconds < exports.KLING_V4_FLASH_MIN_INPUT_VIDEO_SECONDS - SECONDS_TOLERANCE) {
           return `Kling 4.0 Flash (\xE9dition) : la vid\xE9o \xE0 \xE9diter doit durer au moins 3 s (ici ${seconds(videoSeconds)}).`;
@@ -9996,7 +10042,7 @@ var require_klingV4Flash = __commonJS({
       }
       if (kind !== "r2v")
         return null;
-      const videos = urlsOf(record.video_urls);
+      const videos = (0, klingV4_1.klingMediaUrls)(record.video_urls);
       if (videos.length === 0)
         return null;
       if (videoSeconds < exports.KLING_V4_FLASH_MIN_INPUT_VIDEO_SECONDS * videos.length - SECONDS_TOLERANCE) {
@@ -14830,7 +14876,7 @@ var require_mediaPricing = __commonJS({
     var falAudio_1 = require_falAudio();
     var roundCostUpToHundredth2 = (cost) => Math.ceil(cost * 100) / 100;
     exports.roundCostUpToHundredth = roundCostUpToHundredth2;
-    exports.CONTEXT_ONLY_PRICING_KEYS = ["falModelId", "inputVideoSeconds", "inputImageMegapixels", "inputAudioSeconds", "seedanceDraft", "inputVideoDimensions"];
+    exports.CONTEXT_ONLY_PRICING_KEYS = ["falModelId", "inputVideoSeconds", "editClipSeconds", "inputImageMegapixels", "inputAudioSeconds", "seedanceDraft", "inputVideoDimensions"];
     var finitePositive = (value) => {
       const n = typeof value === "number" ? value : Number.NaN;
       return Number.isFinite(n) && n >= 0 ? n : void 0;
@@ -14844,6 +14890,8 @@ var require_mediaPricing = __commonJS({
       const seconds = finitePositive(ctx.measured?.inputVideoSeconds);
       if (seconds !== void 0)
         prepared.inputVideoSeconds = seconds;
+      if (ctx.measured?.editClipSeconds?.every((n) => Number.isFinite(n) && n > 0))
+        prepared.editClipSeconds = ctx.measured.editClipSeconds;
       const audioSeconds = finitePositive(ctx.measured?.inputAudioSeconds);
       if (audioSeconds !== void 0)
         prepared.inputAudioSeconds = audioSeconds;
@@ -21499,7 +21547,7 @@ var createProgram = (context, captureCommanderOutput) => {
       return command.options.some((option) => !option.hidden) ? term : term.replace(" [options]", "");
     }
   });
-  program.name("beemmvision").version("0.4.6").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
+  program.name("beemmvision").version("0.4.7").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
     // Both streams are tapped, because Commander picks the stream itself:
     // `--help` writes to stdout, while a bare command group and `help
     // <unknown>` write the very same help to stderr. The capture is only
