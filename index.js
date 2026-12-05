@@ -6756,6 +6756,9 @@ var require_klingV3MotionControl = __commonJS({
     var ELEMENT_ORIENTATION_MESSAGE = "Kling V3 Motion Control : l'\xE9l\xE9ment facial ne s'utilise qu'avec l'orientation \xAB vid\xE9o \xBB.";
     function buildKlingV3MotionControlFalRequest(params) {
       const { prompt, imageUrls = [], resolution, dynamicInputs = {} } = params;
+      if ((0, klingO3Shared_1.firstKlingUrl)(dynamicInputs.end_image_url) || (0, klingO3Shared_1.firstKlingUrl)(dynamicInputs.end_image) || imageUrls.length > 1) {
+        throw (0, klingO3Shared_1.klingBuildRefusal)("Kling Motion Control ne prend pas de derni\xE8re image. Choisis Kling V3 en mode d\xE9but/fin pour imposer les deux images.");
+      }
       const image = (0, klingO3Shared_1.firstKlingUrl)(dynamicInputs.image_url ?? dynamicInputs.image ?? dynamicInputs.start_image ?? dynamicInputs.start_image_url) ?? (0, klingO3Shared_1.firstKlingUrl)(imageUrls);
       if (!image)
         throw (0, klingO3Shared_1.klingBuildRefusal)("Kling V3 Motion Control n\xE9cessite une image du personnage.");
@@ -8961,6 +8964,7 @@ var require_klingV4 = __commonJS({
     exports.hardenKlingV4ProxyInput = hardenKlingV4ProxyInput;
     exports.klingV4ProxyRefusal = klingV4ProxyRefusal;
     exports.klingV4MeasuredRefusal = klingV4MeasuredRefusal;
+    var klingO3Shared_1 = require_klingO3Shared();
     var falPayloadGuards_1 = require_falPayloadGuards();
     exports.KLING_V4_API_OPEN = true;
     exports.KLING_V4_MODEL_ID = "kling-v4-video";
@@ -8980,14 +8984,14 @@ var require_klingV4 = __commonJS({
       [exports.KLING_V4_ENDPOINTS.r2v]: exports.KLING_V4_MODEL_ID,
       [exports.KLING_V4_ENDPOINTS.edit]: exports.KLING_V4_EDIT_MODEL_ID
     };
-    exports.KLING_V4_RESOLUTIONS = ["1080p", "720p"];
+    exports.KLING_V4_RESOLUTIONS = ["1080p", "720p", "4k"];
     exports.KLING_V4_DEFAULT_RESOLUTION = "1080p";
     exports.KLING_V4_MIN_DURATION = 3;
     exports.KLING_V4_MAX_DURATION = 30;
     exports.KLING_V4_DEFAULT_DURATION = 5;
     exports.KLING_V4_DURATIONS = Array.from({ length: exports.KLING_V4_MAX_DURATION - exports.KLING_V4_MIN_DURATION + 1 }, (_, i) => i + exports.KLING_V4_MIN_DURATION);
-    exports.KLING_V4_T2V_ASPECTS = ["16:9", "9:16", "1:1", "21:9"];
-    exports.KLING_V4_R2V_ASPECTS = ["auto", "16:9", "9:16", "1:1", "21:9"];
+    exports.KLING_V4_T2V_ASPECTS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+    exports.KLING_V4_R2V_ASPECTS = ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
     exports.KLING_V4_DEFAULT_ASPECT = "16:9";
     exports.KLING_V4_MAX_PROMPT_LENGTH = 26e3;
     exports.KLING_V4_MAX_REFERENCE_IMAGES = 10;
@@ -9001,9 +9005,10 @@ var require_klingV4 = __commonJS({
     exports.KLING_V4_MAX_INPUT_VIDEO_SECONDS = 30.05;
     exports.KLING_V4_MIN_INPUT_VIDEO_SECONDS = 3;
     exports.KLING_V4_MILLI_USD_PER_SECOND = {
-      standard: { "720p": 157, "1080p": 235 },
-      video: { "720p": 94, "1080p": 141 }
+      standard: { "720p": 157, "1080p": 235, "4k": 549 },
+      video: { "720p": 94, "1080p": 141, "4k": 329 }
     };
+    var KLING_V4_HDR_RESOLUTION_MESSAGE = "Kling 4.0 en HDR n\xE9cessite une r\xE9solution de 1080p ou 4k.";
     var RESOLUTION_SET = new Set(exports.KLING_V4_RESOLUTIONS);
     var T2V_ASPECT_SET = new Set(exports.KLING_V4_T2V_ASPECTS);
     var R2V_ASPECT_SET = new Set(exports.KLING_V4_R2V_ASPECTS);
@@ -9209,7 +9214,7 @@ var require_klingV4 = __commonJS({
       const { elements, problem } = normalizeKlingV4Elements(dynamicInputs.elements, "edit");
       return { source, images, elements, ...problem ? { problem } : {} };
     }
-    var creditsFor = (milliUsdPerSecond, seconds) => Math.ceil(Math.round(milliUsdPerSecond * seconds / 10 * 1e6) / 1e6);
+    var creditsFor = (milliUsd) => Math.ceil(Math.round(milliUsd / 10 * 1e6) / 1e6);
     var measuredSeconds = (raw) => typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : void 0;
     function klingV4BilledSeconds(params) {
       const { videoPriced, outputSeconds, inputSeconds } = params;
@@ -9220,7 +9225,8 @@ var require_klingV4 = __commonJS({
     function klingV4CreditCost(params) {
       const resolution = normalizeKlingV4Resolution(params.resolution);
       const rate = exports.KLING_V4_MILLI_USD_PER_SECOND[params.videoPriced ? "video" : "standard"][resolution];
-      return creditsFor(rate, klingV4BilledSeconds(params));
+      const hdrRate = (0, klingO3Shared_1.readKlingBoolean)(params.hdr, false) ? { "720p": 0, "1080p": 47, "4k": 78 }[resolution] : 0;
+      return creditsFor(rate * klingV4BilledSeconds(params) + hdrRate * params.outputSeconds);
     }
     function klingV4CreditCostFromInputs(inputs, modelId) {
       const fromSlug = klingV4KindFromEndpoint(inputs.falModelId);
@@ -9232,6 +9238,7 @@ var require_klingV4 = __commonJS({
         const requested = normalizeKlingV4EditDuration(inputs.duration);
         return klingV4CreditCost({
           resolution,
+          hdr: inputs.hdr,
           videoPriced: true,
           outputSeconds: requested ?? source,
           inputSeconds: source
@@ -9243,7 +9250,7 @@ var require_klingV4 = __commonJS({
       const elementVideo = media.kind === "r2v" && klingV4HasElementVideo(media.elements);
       const videoPriced = media.kind === "r2v" && (media.videos.length > 0 || elementVideo);
       const inputSeconds = !videoPriced ? 0 : elementVideo ? Math.max(measured ?? 0, exports.KLING_V4_MAX_INPUT_VIDEO_SECONDS) : measured ?? exports.KLING_V4_MAX_INPUT_VIDEO_SECONDS;
-      return klingV4CreditCost({ resolution, videoPriced, outputSeconds, inputSeconds });
+      return klingV4CreditCost({ resolution, hdr: inputs.hdr, videoPriced, outputSeconds, inputSeconds });
     }
     exports.KLING_V4_BASE_COST = klingV4CreditCost({
       resolution: exports.KLING_V4_DEFAULT_RESOLUTION,
@@ -9279,6 +9286,9 @@ var require_klingV4 = __commonJS({
     function buildKlingV4FalRequest(params) {
       const { modelId, prompt, imageUrls = [], resolution, aspectRatio, dynamicInputs = {} } = params;
       const palier = normalizeKlingV4Resolution(resolution ?? dynamicInputs.resolution);
+      const hdr = (0, klingO3Shared_1.readKlingBoolean)(dynamicInputs.hdr, false);
+      if (hdr && palier === "720p")
+        throw refusal(KLING_V4_HDR_RESOLUTION_MESSAGE);
       const requestedAspect = aspectRatio ?? (typeof dynamicInputs.aspect_ratio === "string" ? dynamicInputs.aspect_ratio : null);
       if (modelId === exports.KLING_V4_EDIT_MODEL_ID) {
         const media2 = resolveKlingV4EditMedia({ imageUrls, dynamicInputs });
@@ -9290,6 +9300,8 @@ var require_klingV4 = __commonJS({
         if (!text.trim())
           throw refusal("Kling 4.0 (\xE9dition) n\xE9cessite une consigne (prompt).");
         const input2 = { prompt: text, video_url: media2.source, resolution: palier };
+        if (hdr)
+          input2.hdr = true;
         const duration = normalizeKlingV4EditDuration(dynamicInputs.duration);
         if (duration !== void 0)
           input2.duration = duration;
@@ -9303,6 +9315,8 @@ var require_klingV4 = __commonJS({
       if (media.problem)
         throw refusal(media.problem);
       const input = { ...timedInput(prompt, dynamicInputs), resolution: palier };
+      if (hdr)
+        input.hdr = true;
       if (media.kind === "r2v") {
         input.aspect_ratio = normalizeKlingV4R2vAspectRatio(requestedAspect);
         if (media.start)
@@ -9341,6 +9355,10 @@ var require_klingV4 = __commonJS({
       else
         delete input.prompt;
       input.resolution = normalizeKlingV4Resolution(input.resolution);
+      if ((0, klingO3Shared_1.readKlingBoolean)(input.hdr, false))
+        input.hdr = true;
+      else
+        delete input.hdr;
       if (kind === "edit") {
         delete input.multi_prompt;
         delete input.aspect_ratio;
@@ -9410,6 +9428,8 @@ var require_klingV4 = __commonJS({
       const kind = klingV4KindFromEndpoint(falModelId);
       if (!kind)
         return null;
+      if (input.hdr === true && input.resolution === "720p")
+        return KLING_V4_HDR_RESOLUTION_MESSAGE;
       const record = input && typeof input === "object" && !Array.isArray(input) ? input : {};
       const hasPrompt = typeof record.prompt === "string" && record.prompt.trim().length > 0;
       if (kind === "edit") {
@@ -9576,8 +9596,8 @@ var require_klingV4Flash = __commonJS({
     exports.KLING_V4_FLASH_MAX_DURATION = 20;
     exports.KLING_V4_FLASH_DEFAULT_DURATION = 5;
     exports.KLING_V4_FLASH_DURATIONS = Array.from({ length: exports.KLING_V4_FLASH_MAX_DURATION - exports.KLING_V4_FLASH_MIN_DURATION + 1 }, (_, i) => i + exports.KLING_V4_FLASH_MIN_DURATION);
-    exports.KLING_V4_FLASH_T2V_ASPECTS = ["16:9", "9:16", "1:1", "21:9"];
-    exports.KLING_V4_FLASH_R2V_ASPECTS = ["auto", "16:9", "9:16", "1:1", "21:9"];
+    exports.KLING_V4_FLASH_T2V_ASPECTS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+    exports.KLING_V4_FLASH_R2V_ASPECTS = ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
     function klingV4FlashImposesAspect(raw) {
       return typeof raw === "string" && exports.KLING_V4_FLASH_T2V_ASPECTS.includes(raw.trim());
     }
@@ -13358,6 +13378,7 @@ var require_grokVideo = __commonJS({
     exports.grokVideoBaseCost = grokVideoBaseCost;
     exports.buildGrokVideoFalRequest = buildGrokVideoFalRequest;
     exports.normalizeGrokVideoProxyPayload = normalizeGrokVideoProxyPayload;
+    var klingO3Shared_1 = require_klingO3Shared();
     exports.GROK_VIDEO_ASPECTS = ["16:9", "4:3", "3:2", "1:1", "2:3", "3:4", "9:16"];
     exports.GROK_VIDEO_I2V_V1_ASPECTS = ["auto", ...exports.GROK_VIDEO_ASPECTS];
     exports.GROK_VIDEO_MAX_REFERENCE_IMAGES = 7;
@@ -13574,8 +13595,10 @@ var require_grokVideo = __commonJS({
         throw refusal(`Grok Imagine Video : la capacit\xE9 ${kind} n'existe pas pour ${params.modelId}.`);
       }
       const media = readMedia(params.imageUrls, dynamicInputs);
+      const endImage = params.modelId === "grok-video-1-5" && kind === "i2v" ? firstUrl(dynamicInputs.end_image_url) ?? firstUrl(dynamicInputs.end_image) ?? media.positional[1] : void 0;
       return {
         modelId: params.modelId,
+        endImage,
         kind,
         spec,
         // Lectures PARESSEUSES : un champ que l'endpoint n'a pas n'est même pas lu
@@ -13602,7 +13625,7 @@ var require_grokVideo = __commonJS({
       const base = cps[res] * (plan.duration ?? 0);
       if (plan.kind === "t2v")
         return base;
-      const imageCount = Math.max(1, plan.images.length);
+      const imageCount = Math.max(1, plan.images.length) + (plan.endImage ? 1 : 0);
       const feeHundredths = IMAGE_FEE_HUNDREDTHS[generation] * imageCount;
       return base + Math.ceil(feeHundredths / 100);
     };
@@ -13639,9 +13662,14 @@ var require_grokVideo = __commonJS({
         if (!plan.images[0])
           throw refusal("Grok Imagine Video : image de d\xE9part manquante.");
         input.image_url = plan.images[0];
+        if (plan.endImage)
+          input.end_image_url = plan.endImage;
       }
       if (plan.kind === "r2v") {
         input.reference_image_urls = plan.images;
+      }
+      if ((plan.modelId === "grok-video-1-5" || plan.modelId === "grok-video-1-5-lite") && params.dynamicInputs?.generate_audio != null) {
+        input.generate_audio = (0, klingO3Shared_1.readKlingBoolean)(params.dynamicInputs.generate_audio, true);
       }
       if (plan.duration !== void 0)
         input.duration = plan.duration;
@@ -13656,6 +13684,18 @@ var require_grokVideo = __commonJS({
       if (!target)
         return false;
       const spec = exports.GROK_VIDEO_SPECS[target.modelId][target.kind];
+      if (target.modelId === "grok-video-1-5" && target.kind === "i2v") {
+        const end = firstUrl(input.end_image_url);
+        if (end)
+          input.end_image_url = end;
+        else
+          delete input.end_image_url;
+      } else
+        delete input.end_image_url;
+      if (input.generate_audio != null && (target.modelId === "grok-video-1-5" || target.modelId === "grok-video-1-5-lite")) {
+        input.generate_audio = (0, klingO3Shared_1.readKlingBoolean)(input.generate_audio, true);
+      } else
+        delete input.generate_audio;
       delete input.sync_mode;
       if (spec.duration)
         input.duration = normalizeGrokVideoDuration(spec, input.duration);
@@ -21459,7 +21499,7 @@ var createProgram = (context, captureCommanderOutput) => {
       return command.options.some((option) => !option.hidden) ? term : term.replace(" [options]", "");
     }
   });
-  program.name("beemmvision").version("0.4.5").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
+  program.name("beemmvision").version("0.4.6").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
     // Both streams are tapped, because Commander picks the stream itself:
     // `--help` writes to stdout, while a bare command group and `help
     // <unknown>` write the very same help to stderr. The capture is only
