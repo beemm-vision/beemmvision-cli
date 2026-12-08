@@ -20073,6 +20073,39 @@ var calculateGenerationCost = (modelId, inputs = {}, ctx = {}) => {
   return rule.baseCost;
 };
 
+// src/core/workflowFreeNodes.ts
+var CLI_FREE_NODE_TYPES = /* @__PURE__ */ new Set([
+  // source
+  "text",
+  "number",
+  "toggle",
+  "listSelector",
+  "seed",
+  "array",
+  "file",
+  "import",
+  // structure
+  "note",
+  "group",
+  // préparation sans modèle
+  "concat",
+  "colorPalette",
+  // sortie
+  "preview",
+  "compare",
+  "panorama360",
+  "outputToBoard",
+  // aiguillage
+  "router",
+  // retouches locales
+  "crop",
+  "blur",
+  "invert",
+  "channels",
+  "levels",
+  "videoFrame"
+]);
+
 // src/commands/workflow/run.ts
 var WorkflowRunOptionsSchema = z14.object({
   projectId: z14.string().min(1).optional(),
@@ -20118,11 +20151,12 @@ var estimateWorkflowCost = (workflow) => {
       modelId = String(node.inputs?.model || node.inputs?.modelId || "google/gemini-3.5-flash-lite");
     } else if (node.type === "promptEnhancer") {
       modelId = String(node.inputs?.model || "google/gemini-3.5-flash-lite");
-    } else if (node.type === "layerize") {
+    } else if (CLI_FREE_NODE_TYPES.has(node.type)) {
+      continue;
+    } else {
       unpriced.push(label);
       continue;
     }
-    if (modelId === null) continue;
     if (!hasKnownPricingRule(modelId, node.inputs || {})) {
       unpriced.push(label);
       continue;
