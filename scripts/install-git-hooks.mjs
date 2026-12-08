@@ -3,13 +3,14 @@
 // (<git-common-dir>/hooks) : ils valent pour tous les worktrees, quel que soit
 // l'outil qui commite (Claude, Codex, Cursor, terminal).
 //
-// Lancé par `npm install` (script `prepare`) ; relançable à la main :
+// Lancé à la main (aucun script `prepare` : rien ne s'installe à l'installation
+// du paquet) :
 //   node scripts/install-git-hooks.mjs
 //
-// Le hook installé est une COPIE, jamais un renvoi vers la branche courante :
-// une branche ancienne (ou une PR extérieure qu'on vient de checkouter) ne
-// change pas ce qui tourne. Une copie n'est remplacée que par une version
-// égale ou plus récente (`# beemm-hooks-version: N`).
+// Les hooks viennent de `origin/main`, jamais de l'arbre de travail : une
+// branche, une PR extérieure ou une modification non committée ne peut pas
+// changer ce qui tourne. Le hook installé est une COPIE ; elle n'est remplacée
+// que par une version égale ou plus récente (`# beemm-hooks-version: N`).
 //
 // Ne touche jamais :
 //   - un hook écrit à la main ou posé par un autre outil (husky, git-lfs…) ;
@@ -41,6 +42,12 @@ function git(args, cwd, env) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
+/** Contenu brut d'un fichier git (sans trim : le hook doit être copié à l'octet près). */
+function gitRaw(args, cwd, env) {
+  const r = spawnSync('git', args, { cwd, env, encoding: 'utf8' });
+  return r.status === 0 ? r.stdout : null;
+}
+
 function isInside(child, parent) {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
@@ -51,8 +58,10 @@ export function installGitHooks({ cwd = process.cwd(), env = process.env } = {})
   if (env.BEEMM_SKIP_GIT_HOOKS === '1') return { skipped: 'disabled' };
   const top = git(['rev-parse', '--show-toplevel'], cwd, env);
   if (!top) return { skipped: 'not-a-git-worktree' };
-  const source = path.join(top, '.githooks');
-  if (!fs.existsSync(source)) return { skipped: 'no-githooks' };
+  // Source : origin/main. L'arbre de travail de la branche n'est jamais lu.
+  if (!git(['rev-parse', '--verify', '--quiet', 'origin/main'], top, env)) {
+    return { skipped: 'no-origin-main' };
+  }
 
   const commonDir = fs.realpathSync(path.resolve(top, git(['rev-parse', '--git-common-dir'], top, env)));
   // core.hooksPath réglé ailleurs que dans ce repo (global, système) : il
@@ -71,9 +80,8 @@ export function installGitHooks({ cwd = process.cwd(), env = process.env } = {})
   const installed = [];
   const kept = [];
   for (const hook of HOOKS) {
-    const src = path.join(source, hook);
-    if (!fs.existsSync(src)) continue;
-    const text = fs.readFileSync(src, 'utf8');
+    const text = gitRaw(['show', `origin/main:.githooks/${hook}`], top, env);
+    if (text === null) continue;
     const version = hookVersion(text);
     if (version === null) continue;
     const dest = path.join(hooksDir, hook);

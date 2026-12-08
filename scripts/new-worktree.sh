@@ -13,9 +13,15 @@ usage="usage : sh scripts/new-worktree.sh BV-123 mon-sujet [feat|fix|chore]"
 id=${1:?$usage}
 slug=${2:?$usage}
 kind=${3:-feat}
-case "$id" in
-  BV-[0-9]*) ;;
-  *) echo "Identifiant Plane attendu (BV-123), reçu : $id" >&2; exit 1 ;;
+if ! printf '%s' "$id" | grep -Eq '^BV-[0-9]+$'; then
+  echo "Argument invalide : identifiant Plane attendu (BV-123), reçu : $id" >&2; exit 1
+fi
+if ! printf '%s' "$slug" | grep -Eq '^[a-z0-9][a-z0-9-]*$'; then
+  echo "Argument invalide : sujet attendu en minuscules, chiffres et tirets (mon-sujet), reçu : $slug" >&2; exit 1
+fi
+case "$kind" in
+  feat|fix|chore) ;;
+  *) echo "Argument invalide : type attendu feat, fix ou chore, reçu : $kind" >&2; exit 1 ;;
 esac
 
 branch="$kind/$id-$slug"

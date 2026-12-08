@@ -188,11 +188,11 @@ beemmvision project create --name "Campagne printemps"
 | `workflow import` | `--input <fichier>` **requis**, `--project-id`, `--workflow-id`, `--name`, `--mode <replace\|append>` (défaut `replace`), `--force` | Importe un document portable. Voir le détail ci-dessous. |
 | `workflow duplicate` | `--workflow-id` **requis**, `--project-id`, `--name` | Copie un workflow dans le même projet, sous un nouvel identifiant. Nom par défaut : « (Copy) » ajouté. |
 | `workflow rename` | `--workflow-id` **requis**, `--name` **requis**, `--project-id` | Renomme un workflow. |
-| `workflow run` | `--workflow-id` **requis**, `--project-id` | Exécute le workflow côté serveur et rend ses résultats. **Consomme des crédits.** |
+| `workflow run` | `--workflow-id` **requis**, `--project-id`, `--yes` | Exécute le workflow côté serveur et rend ses résultats. **Consomme des crédits.** Hors terminal, `--yes` est obligatoire dès qu'une dépense est possible. |
 | `workflow watch` | `--workflow-id` **requis**, `--project-id`, `--interval <s>` (défaut 5, max 60) | Surveille un workflow et affiche ses changements. `Ctrl+C` pour quitter. |
 | `workflow samy-generate` | voir [Génération par l'Agent](#génération-par-lagent) | Fait composer un graphe par l'Agent Vision, sans l'importer. |
 | `workflow generate-and-import` | idem | Fait composer le graphe, puis l'importe dans le workflow cible. |
-| `workflow generate-import-run` | idem | Compose, importe, puis exécute. |
+| `workflow generate-import-run` | idem, `--yes` | Compose, importe, puis exécute. **Hors terminal, `--yes` est obligatoire** : sans lui, rien n'est composé ni importé. |
 
 **`workflow import`, selon les options :**
 
@@ -209,15 +209,20 @@ beemmvision workflow export --workflow-id default --output ./default.json
 beemmvision workflow import --input ./default.json --name "Variante B"
 ```
 
-**`workflow run`.** En mode humain, le CLI affiche votre solde, une estimation
-du coût et, dans un terminal interactif, demande confirmation (`y`) avant de
-lancer ; puis un tableau de progression nœud par nœud et les URL des images,
-vidéos et textes produits. L'estimation est locale et partielle : c'est le
-serveur qui fixe le prix réel. **En `--json`, ni estimation ni confirmation :
-l'exécution part directement.**
+**`workflow run`.** Avant de lancer, le CLI lit le graphe et affiche votre solde
+et une estimation du coût, en mode humain comme en `--json`. Dans un terminal
+interactif, il demande confirmation (`y`). **Hors terminal (script, agent, pipe),
+il ne lance rien sans `--yes`** : il sort avec le code `1` et une erreur
+« Dépense non confirmée ». Un workflow sans aucun nœud payant part sans `--yes`.
+
+L'estimation ne couvre pas tout. Quand un nœud n'est pas coté localement (son
+modèle est inconnu de la CLI, ou c'est un nœud `layerize` dont le prix dépend du
+serveur), elle est affichée « au moins … » avec la liste de ces nœuds, et exige
+`--yes` hors terminal. Quand le graphe ne peut pas être lu, le coût est affiché
+« inconnu » : jamais 0. C'est le serveur qui fixe le prix réel.
 
 ```bash
-beemmvision --json workflow run --workflow-id default | jq -r '.data.run.artifacts[].url'
+beemmvision --json workflow run --workflow-id default --yes | jq -r '.data.run.artifacts[].url'
 ```
 
 **`workflow watch`** est fait pour un humain. En `--json`, rien n'est écrit tant
@@ -336,9 +341,10 @@ texte de suivi.
 Conseils pour un agent :
 
 - Testez `ok` et le code de sortie, jamais le texte des messages.
-- `workflow run` et les trois commandes de génération **dépensent des crédits**
-  et ne demandent aucune confirmation en `--json`. Ne les relancez pas en boucle
-  sur une erreur sans l'avoir comprise.
+- `workflow run` et les trois commandes de génération **dépensent des crédits**.
+  En `--json` (hors terminal), ils refusent de partir sans `--yes` : ajoutez-le
+  seulement quand la dépense est voulue. Ne les relancez pas en boucle sur une
+  erreur sans l'avoir comprise.
 - Après un import sans `--workflow-id`, reprenez l'identifiant créé dans
   `data.workflowId`.
 
