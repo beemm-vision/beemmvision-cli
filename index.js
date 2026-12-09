@@ -1574,7 +1574,8 @@ var require_minimaxH3Max = __commonJS({
     function countH3MaxReferenceMedia(inputs = {}) {
       const media = resolveH3MaxReferenceMedia(inputs);
       if (media.images.length + media.videos.length + media.audios.length > 0) {
-        return { images: media.images.length, videos: media.videos.length, audios: media.audios.length };
+        const frames = Number(Boolean(firstUrl(inputs.start_image ?? inputs.image_url))) + Number(Boolean(firstUrl(inputs.end_image ?? inputs.end_image_url)));
+        return { images: media.images.length + frames, videos: media.videos.length, audios: media.audios.length };
       }
       const n = Number(inputs.imageInputCount);
       const images = Number.isFinite(n) && n > 0 ? Math.min(exports.H3MAX_MAX_REF_IMAGES, Math.trunc(n)) : 0;
@@ -1688,17 +1689,19 @@ var require_minimaxH3Max = __commonJS({
         };
       }
       if (kind === "i2v") {
-        const { start, end } = resolveI2vFrames({ imageUrls, dynamicInputs });
+        const { start: start2, end: end2 } = resolveI2vFrames({ imageUrls, dynamicInputs });
         return {
           falModelId: exports.H3MAX_ENDPOINTS.i2v,
           input: {
             ...common,
-            ...start ? { image_url: start } : {},
-            ...end ? { end_image_url: end } : {}
+            ...start2 ? { image_url: start2 } : {},
+            ...end2 ? { end_image_url: end2 } : {}
           }
         };
       }
       const { images, videos, audios } = collectR2vMedia({ imageUrls, dynamicInputs });
+      const start = firstUrl(dynamicInputs.start_image);
+      const end = firstUrl(dynamicInputs.end_image);
       if (audios.length > 0 && images.length === 0 && videos.length === 0) {
         throw new Error("MiniMax H3 Max : un audio de r\xE9f\xE9rence n\xE9cessite au moins une image ou vid\xE9o de r\xE9f\xE9rence.");
       }
@@ -1711,6 +1714,8 @@ var require_minimaxH3Max = __commonJS({
         input: {
           ...common,
           ...ar ? { aspect_ratio: ar } : {},
+          ...start ? { image_url: start } : {},
+          ...end ? { end_image_url: end } : {},
           ...images.length > 0 ? { reference_image_urls: images } : {},
           ...videos.length > 0 ? { reference_video_urls: videos } : {},
           ...audios.length > 0 ? { reference_audio_urls: audios } : {}
@@ -4128,7 +4133,7 @@ var require_klingO34k = __commonJS({
       const namedEnd = firstUrl(dynamicInputs.end_image ?? dynamicInputs.end_image_url);
       const start = namedStart ?? positional[0];
       if (!start)
-        return {};
+        return { end: namedEnd };
       const end = namedEnd ?? positional.find((url) => url !== start);
       return { start, end: end === start ? void 0 : end };
     }
@@ -4499,7 +4504,7 @@ var require_klingO3Video = __commonJS({
       const positional = imageUrls.map((url) => typeof url === "string" ? url.trim() : "").filter((url) => url.length > 0);
       const start = (0, klingO3Shared_1.firstKlingUrl)(dynamicInputs.start_image ?? dynamicInputs.start_image_url ?? dynamicInputs.image_url) ?? positional[0];
       if (!start)
-        return {};
+        return { end: (0, klingO3Shared_1.firstKlingUrl)(dynamicInputs.end_image ?? dynamicInputs.end_image_url) };
       const end = (0, klingO3Shared_1.firstKlingUrl)(dynamicInputs.end_image ?? dynamicInputs.end_image_url) ?? positional.find((url) => url !== start);
       return { start, end: end === start ? void 0 : end };
     }
@@ -5729,6 +5734,365 @@ var require_happyHorse = __commonJS({
       if (spec.kind === "r2v") {
         input.image_urls = toUrlArray(input.image_urls).slice(0, exports.HAPPY_HORSE_MAX_REF_IMAGES);
       }
+      return true;
+    }
+  }
+});
+
+// ../packages/workflow-contracts/dist/happyWan.js
+var require_happyWan = __commonJS({
+  "../packages/workflow-contracts/dist/happyWan.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.HAPPY_WAN_FAL_MODEL_TO_ID = exports.HAPPY_WAN_ALL_ENDPOINTS = exports.HAPPY_WAN_ENDPOINT_TO_SPEC = exports.HAPPY_WAN_MAX_PROMPT_LENGTH = exports.HAPPY_WAN_MAX_INPUT_VIDEO_SECONDS = exports.HAPPY_WAN_MAX_REF_AUDIOS = exports.HAPPY_WAN_MAX_EXTRA_VIDEOS = exports.HAPPY_WAN_MAX_REF_VIDEOS = exports.HAPPY_WAN_MAX_REF_IMAGES = exports.HAPPY_WAN_DEFAULT_ASPECT = exports.HAPPY_WAN_ASPECTS = exports.HAPPY_WAN_DURATIONS = exports.HAPPY_WAN_DEFAULT_DURATION = exports.HAPPY_WAN_MAX_DURATION = exports.HAPPY_WAN_MIN_DURATION = exports.HAPPY_WAN_DEFAULT_RESOLUTION = exports.HAPPY_WAN_RESOLUTIONS = exports.HAPPY_WAN_ENDPOINTS = exports.HAPPY_WAN_ALL_MODEL_IDS = exports.HAPPY_WAN_EXTEND_MODEL_IDS = exports.HAPPY_WAN_MODEL_IDS = exports.HAPPY_WAN_PRIME_EXTEND_MODEL_ID = exports.HAPPY_WAN_EXTEND_MODEL_ID = exports.HAPPY_WAN_PRIME_MODEL_ID = exports.HAPPY_WAN_MODEL_ID = void 0;
+    exports.isHappyWanEndpoint = isHappyWanEndpoint;
+    exports.happyWanTierFromModelId = happyWanTierFromModelId;
+    exports.happyWanFamilyFromModelId = happyWanFamilyFromModelId;
+    exports.normalizeHappyWanResolution = normalizeHappyWanResolution;
+    exports.normalizeHappyWanDuration = normalizeHappyWanDuration;
+    exports.normalizeHappyWanAspectRatio = normalizeHappyWanAspectRatio;
+    exports.happyWanOutputSeconds = happyWanOutputSeconds;
+    exports.happyWanCreditCost = happyWanCreditCost;
+    exports.resolveHappyWanKind = resolveHappyWanKind;
+    exports.happyWanKindForInputs = happyWanKindForInputs;
+    exports.buildHappyWanFalRequest = buildHappyWanFalRequest;
+    exports.hardenHappyWanProxyInput = hardenHappyWanProxyInput;
+    exports.HAPPY_WAN_MODEL_ID = "happy-wan";
+    exports.HAPPY_WAN_PRIME_MODEL_ID = "happy-wan-prime";
+    exports.HAPPY_WAN_EXTEND_MODEL_ID = "happy-wan-extend";
+    exports.HAPPY_WAN_PRIME_EXTEND_MODEL_ID = "happy-wan-prime-extend";
+    exports.HAPPY_WAN_MODEL_IDS = {
+      standard: exports.HAPPY_WAN_MODEL_ID,
+      prime: exports.HAPPY_WAN_PRIME_MODEL_ID
+    };
+    exports.HAPPY_WAN_EXTEND_MODEL_IDS = {
+      standard: exports.HAPPY_WAN_EXTEND_MODEL_ID,
+      prime: exports.HAPPY_WAN_PRIME_EXTEND_MODEL_ID
+    };
+    exports.HAPPY_WAN_ALL_MODEL_IDS = [
+      exports.HAPPY_WAN_MODEL_ID,
+      exports.HAPPY_WAN_PRIME_MODEL_ID,
+      exports.HAPPY_WAN_EXTEND_MODEL_ID,
+      exports.HAPPY_WAN_PRIME_EXTEND_MODEL_ID
+    ];
+    exports.HAPPY_WAN_ENDPOINTS = {
+      standard: {
+        t2v: "alibaba/happy-wan/text-to-video",
+        i2v: "alibaba/happy-wan/image-to-video",
+        r2v: "alibaba/happy-wan/reference-to-video",
+        edit: "alibaba/happy-wan/edit-video",
+        extend: "alibaba/happy-wan/extend-video"
+      },
+      prime: {
+        t2v: "alibaba/happy-wan/prime/text-to-video",
+        i2v: "alibaba/happy-wan/prime/image-to-video",
+        r2v: "alibaba/happy-wan/prime/reference-to-video",
+        edit: "alibaba/happy-wan/prime/edit-video",
+        extend: "alibaba/happy-wan/prime/extend-video"
+      }
+    };
+    exports.HAPPY_WAN_RESOLUTIONS = ["1080p", "720p", "480p"];
+    exports.HAPPY_WAN_DEFAULT_RESOLUTION = "1080p";
+    exports.HAPPY_WAN_MIN_DURATION = 2;
+    exports.HAPPY_WAN_MAX_DURATION = 45;
+    exports.HAPPY_WAN_DEFAULT_DURATION = 5;
+    exports.HAPPY_WAN_DURATIONS = Array.from({ length: exports.HAPPY_WAN_MAX_DURATION - exports.HAPPY_WAN_MIN_DURATION + 1 }, (_, i) => i + exports.HAPPY_WAN_MIN_DURATION);
+    exports.HAPPY_WAN_ASPECTS = ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+    exports.HAPPY_WAN_DEFAULT_ASPECT = "adaptive";
+    exports.HAPPY_WAN_MAX_REF_IMAGES = 50;
+    exports.HAPPY_WAN_MAX_REF_VIDEOS = 10;
+    exports.HAPPY_WAN_MAX_EXTRA_VIDEOS = 9;
+    exports.HAPPY_WAN_MAX_REF_AUDIOS = 10;
+    exports.HAPPY_WAN_MAX_INPUT_VIDEO_SECONDS = 45;
+    exports.HAPPY_WAN_MAX_PROMPT_LENGTH = 2e4;
+    var OUTPUT_MICRO = {
+      standard: { "480p": 5e4, "720p": 1e5, "1080p": 2e5 },
+      prime: { "480p": 68e3, "720p": 14e4, "1080p": 28e4 }
+    };
+    var INPUT_MICRO = {
+      standard: OUTPUT_MICRO.standard,
+      prime: { "480p": 40800, "720p": 84e3, "1080p": 168e3 }
+    };
+    exports.HAPPY_WAN_ENDPOINT_TO_SPEC = Object.fromEntries(Object.keys(exports.HAPPY_WAN_ENDPOINTS).flatMap((tier) => Object.keys(exports.HAPPY_WAN_ENDPOINTS[tier]).map((kind) => [
+      exports.HAPPY_WAN_ENDPOINTS[tier][kind],
+      { tier, kind }
+    ])));
+    exports.HAPPY_WAN_ALL_ENDPOINTS = Object.keys(exports.HAPPY_WAN_ENDPOINT_TO_SPEC);
+    exports.HAPPY_WAN_FAL_MODEL_TO_ID = Object.fromEntries(exports.HAPPY_WAN_ALL_ENDPOINTS.map((endpoint) => {
+      const spec = exports.HAPPY_WAN_ENDPOINT_TO_SPEC[endpoint];
+      const modelId = spec.kind === "extend" ? exports.HAPPY_WAN_EXTEND_MODEL_IDS[spec.tier] : exports.HAPPY_WAN_MODEL_IDS[spec.tier];
+      return [endpoint, modelId];
+    }));
+    var ASPECT_SET = new Set(exports.HAPPY_WAN_ASPECTS);
+    var toUrlArray = (value, limit) => {
+      const collected = [];
+      const push = (v) => {
+        if (typeof v === "string" && v.trim())
+          collected.push(v.trim());
+        else if (Array.isArray(v))
+          v.forEach(push);
+      };
+      push(value);
+      return Array.from(new Set(collected)).slice(0, limit);
+    };
+    var firstUrl = (value) => toUrlArray(value, 1)[0];
+    var isUrlLike = (value) => {
+      if (typeof value === "boolean" || typeof value === "number")
+        return false;
+      if (typeof value === "string") {
+        const trimmed = value.trim();
+        return Boolean(trimmed) && trimmed !== "true" && trimmed !== "false";
+      }
+      return Array.isArray(value);
+    };
+    function isHappyWanEndpoint(falModelId) {
+      return typeof falModelId === "string" && Object.prototype.hasOwnProperty.call(exports.HAPPY_WAN_ENDPOINT_TO_SPEC, falModelId);
+    }
+    function happyWanTierFromModelId(modelId) {
+      return modelId.includes("prime") ? "prime" : "standard";
+    }
+    function happyWanFamilyFromModelId(modelId) {
+      return modelId.endsWith("-extend") ? "extend" : "generate";
+    }
+    function normalizeHappyWanResolution(raw) {
+      return raw === "720p" || raw === "480p" ? raw : exports.HAPPY_WAN_DEFAULT_RESOLUTION;
+    }
+    function normalizeHappyWanDuration(raw) {
+      if (raw === void 0 || raw === null || raw === "" || raw === "auto")
+        return exports.HAPPY_WAN_DEFAULT_DURATION;
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed <= 0)
+        return exports.HAPPY_WAN_DEFAULT_DURATION;
+      return Math.min(exports.HAPPY_WAN_MAX_DURATION, Math.max(exports.HAPPY_WAN_MIN_DURATION, Math.trunc(parsed)));
+    }
+    function normalizeHappyWanAspectRatio(raw) {
+      const value = typeof raw === "string" ? raw.trim() : "";
+      if (!value || value === "auto")
+        return exports.HAPPY_WAN_DEFAULT_ASPECT;
+      return ASPECT_SET.has(value) ? value : exports.HAPPY_WAN_DEFAULT_ASPECT;
+    }
+    function creditsFromMicro(micro) {
+      return Math.ceil(Math.round(micro / 10) / 1e3);
+    }
+    function happyWanOutputSeconds(kind, duration, inputVideoSeconds, payloadChoosesDuration) {
+      const input = Number.isFinite(inputVideoSeconds) ? Math.max(0, inputVideoSeconds) : 0;
+      if (kind === "edit")
+        return input;
+      if (payloadChoosesDuration)
+        return exports.HAPPY_WAN_MAX_DURATION;
+      return normalizeHappyWanDuration(duration);
+    }
+    function happyWanCreditCost(tier, kind, resolution, duration, inputVideoSeconds = 0, payloadChoosesDuration = false) {
+      const res = normalizeHappyWanResolution(resolution);
+      const input = Number.isFinite(inputVideoSeconds) ? Math.max(0, inputVideoSeconds) : 0;
+      const output = happyWanOutputSeconds(kind, duration, input, payloadChoosesDuration);
+      const billedInput = kind === "t2v" || kind === "i2v" ? 0 : input;
+      const micro = OUTPUT_MICRO[tier][res] * output + INPUT_MICRO[tier][res] * billedInput;
+      return creditsFromMicro(micro);
+    }
+    function readMedia(imageUrls, dynamicInputs) {
+      const positional = toUrlArray(imageUrls, exports.HAPPY_WAN_MAX_REF_IMAGES);
+      const namedStart = firstUrl(dynamicInputs.start_image ?? dynamicInputs.start_image_url ?? dynamicInputs.image_url);
+      const namedEnd = firstUrl(dynamicInputs.end_image ?? dynamicInputs.end_image_url);
+      const start = namedStart ?? positional[0];
+      return {
+        start,
+        end: namedEnd ?? positional.find((url) => url !== start),
+        images: toUrlArray([
+          dynamicInputs.reference_image_urls,
+          dynamicInputs.reference_images,
+          dynamicInputs.reference_image,
+          dynamicInputs.reference_image_url
+        ], exports.HAPPY_WAN_MAX_REF_IMAGES),
+        sourceClips: toUrlArray([
+          dynamicInputs.video_url,
+          dynamicInputs.video_urls,
+          dynamicInputs.video,
+          dynamicInputs.videos
+        ], exports.HAPPY_WAN_MAX_REF_VIDEOS),
+        referenceClips: toUrlArray([
+          dynamicInputs.reference_video_urls,
+          dynamicInputs.reference_videos,
+          dynamicInputs.reference_video,
+          dynamicInputs.reference_video_url
+        ], exports.HAPPY_WAN_MAX_REF_VIDEOS),
+        audios: toUrlArray([
+          dynamicInputs.reference_audio_urls,
+          dynamicInputs.reference_audios,
+          dynamicInputs.reference_audio,
+          dynamicInputs.reference_audio_url,
+          isUrlLike(dynamicInputs.audio_urls) ? dynamicInputs.audio_urls : void 0,
+          isUrlLike(dynamicInputs.audio_url) ? dynamicInputs.audio_url : void 0
+        ], exports.HAPPY_WAN_MAX_REF_AUDIOS),
+        mode: typeof dynamicInputs.mode === "string" ? dynamicInputs.mode : ""
+      };
+    }
+    function resolveHappyWanKind(params) {
+      if (params.family === "extend")
+        return "extend";
+      const media = readMedia(params.imageUrls, params.dynamicInputs ?? {});
+      if (media.mode === "extend")
+        return "extend";
+      if (media.mode === "reference")
+        return "r2v";
+      if (media.mode === "edit" || media.sourceClips.length > 0)
+        return "edit";
+      if (media.images.length > 0 || media.referenceClips.length > 0 || media.audios.length > 0)
+        return "r2v";
+      if (media.start || media.end)
+        return "i2v";
+      if (media.mode === "frames")
+        return "i2v";
+      return "t2v";
+    }
+    function happyWanKindForInputs(family, inputs, falModelId) {
+      const spec = falModelId ? exports.HAPPY_WAN_ENDPOINT_TO_SPEC[falModelId] : void 0;
+      if (spec)
+        return spec.kind;
+      return resolveHappyWanKind({ family, imageUrls: inputs.imageUrls, dynamicInputs: inputs });
+    }
+    function resolveAudioFlag(dynamicInputs) {
+      const raw = dynamicInputs.generate_audio !== void 0 ? dynamicInputs.generate_audio : dynamicInputs.audio;
+      if (raw === void 0 || raw === null || raw === "")
+        return true;
+      if (typeof raw === "boolean")
+        return raw;
+      if (raw === "false" || raw === "0" || raw === 0)
+        return false;
+      if (raw === "true" || raw === "1" || raw === 1)
+        return true;
+      return true;
+    }
+    function withList(input, key, urls) {
+      if (urls.length > 0)
+        input[key] = urls;
+    }
+    function buildHappyWanFalRequest(params) {
+      const dynamicInputs = params.dynamicInputs ?? {};
+      const modelId = params.modelId ?? "";
+      const tier = params.tier ?? (modelId ? happyWanTierFromModelId(modelId) : "standard");
+      const family = modelId ? happyWanFamilyFromModelId(modelId) : "generate";
+      const kind = resolveHappyWanKind({ family, imageUrls: params.imageUrls, dynamicInputs });
+      const endpoints = exports.HAPPY_WAN_ENDPOINTS[tier];
+      const media = readMedia(params.imageUrls, dynamicInputs);
+      const input = {
+        prompt: params.prompt,
+        resolution: normalizeHappyWanResolution(params.resolution ?? dynamicInputs.resolution),
+        audio: resolveAudioFlag(dynamicInputs)
+      };
+      const aspect = normalizeHappyWanAspectRatio(params.aspectRatio ?? (typeof dynamicInputs.aspect_ratio === "string" ? dynamicInputs.aspect_ratio : null));
+      if (kind === "edit" || kind === "extend") {
+        const pool = [...media.sourceClips, ...media.referenceClips.filter((url) => !media.sourceClips.includes(url))];
+        if (pool[0])
+          input.video_url = pool[0];
+        withList(input, "reference_video_urls", pool.slice(1, 1 + exports.HAPPY_WAN_MAX_EXTRA_VIDEOS));
+        withList(input, "reference_image_urls", media.images.slice(0, exports.HAPPY_WAN_MAX_REF_IMAGES));
+        withList(input, "reference_audio_urls", media.audios);
+        if (kind === "extend")
+          input.duration = normalizeHappyWanDuration(dynamicInputs.duration);
+        return { falModelId: endpoints[kind], input };
+      }
+      input.duration = normalizeHappyWanDuration(dynamicInputs.duration);
+      input.aspect_ratio = aspect;
+      if (kind === "r2v") {
+        const images = Array.from(new Set([media.start, media.end, ...media.images].filter((url) => Boolean(url)))).slice(0, exports.HAPPY_WAN_MAX_REF_IMAGES);
+        const videos = Array.from(/* @__PURE__ */ new Set([...media.referenceClips, ...media.sourceClips])).slice(0, exports.HAPPY_WAN_MAX_REF_VIDEOS);
+        withList(input, "reference_image_urls", images);
+        withList(input, "reference_video_urls", videos);
+        withList(input, "reference_audio_urls", media.audios);
+        return { falModelId: endpoints.r2v, input };
+      }
+      if (kind === "i2v") {
+        if (media.start)
+          input.start_image_url = media.start;
+        if (media.end && media.end !== media.start)
+          input.end_image_url = media.end;
+        return { falModelId: endpoints.i2v, input };
+      }
+      return { falModelId: endpoints.t2v, input };
+    }
+    function hardenHappyWanProxyInput(falModelId, input) {
+      const spec = exports.HAPPY_WAN_ENDPOINT_TO_SPEC[falModelId];
+      if (!spec || !input || typeof input !== "object" || Array.isArray(input))
+        return false;
+      delete input.sync_mode;
+      delete input.generate_audio;
+      delete input.seed;
+      delete input.enable_safety_checker;
+      input.resolution = normalizeHappyWanResolution(input.resolution);
+      input.audio = resolveAudioFlag(input);
+      const images = toUrlArray(input.reference_image_urls, exports.HAPPY_WAN_MAX_REF_IMAGES);
+      const audios = toUrlArray(input.reference_audio_urls, exports.HAPPY_WAN_MAX_REF_AUDIOS);
+      if (spec.kind === "edit" || spec.kind === "extend") {
+        delete input.aspect_ratio;
+        delete input.start_image_url;
+        delete input.end_image_url;
+        const pool = toUrlArray([input.video_url, input.reference_video_urls], exports.HAPPY_WAN_MAX_REF_VIDEOS);
+        if (pool[0])
+          input.video_url = pool[0];
+        else
+          delete input.video_url;
+        const extras = pool.slice(1, 1 + exports.HAPPY_WAN_MAX_EXTRA_VIDEOS);
+        if (extras.length)
+          input.reference_video_urls = extras;
+        else
+          delete input.reference_video_urls;
+        if (images.length)
+          input.reference_image_urls = images;
+        else
+          delete input.reference_image_urls;
+        if (audios.length)
+          input.reference_audio_urls = audios;
+        else
+          delete input.reference_audio_urls;
+        if (spec.kind === "edit")
+          delete input.duration;
+        else
+          input.duration = normalizeHappyWanDuration(input.duration);
+        return true;
+      }
+      input.duration = normalizeHappyWanDuration(input.duration);
+      input.aspect_ratio = normalizeHappyWanAspectRatio(input.aspect_ratio);
+      delete input.video_url;
+      if (spec.kind === "i2v") {
+        const start = firstUrl(input.start_image_url);
+        const end = firstUrl(input.end_image_url);
+        if (start)
+          input.start_image_url = start;
+        else
+          delete input.start_image_url;
+        if (end && end !== start)
+          input.end_image_url = end;
+        else
+          delete input.end_image_url;
+        delete input.reference_image_urls;
+        delete input.reference_video_urls;
+        delete input.reference_audio_urls;
+        return true;
+      }
+      if (spec.kind === "r2v") {
+        delete input.start_image_url;
+        delete input.end_image_url;
+        const videos = toUrlArray(input.reference_video_urls, exports.HAPPY_WAN_MAX_REF_VIDEOS);
+        if (images.length)
+          input.reference_image_urls = images;
+        else
+          delete input.reference_image_urls;
+        if (videos.length)
+          input.reference_video_urls = videos;
+        else
+          delete input.reference_video_urls;
+        if (audios.length)
+          input.reference_audio_urls = audios;
+        else
+          delete input.reference_audio_urls;
+        return true;
+      }
+      delete input.start_image_url;
+      delete input.end_image_url;
+      delete input.reference_image_urls;
+      delete input.reference_video_urls;
+      delete input.reference_audio_urls;
       return true;
     }
   }
@@ -8164,13 +8528,15 @@ var require_heygenVideo = __commonJS({
   "../packages/workflow-contracts/dist/heygenVideo.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.HEYGEN_VIDEO_AUDIO_ONLY_MESSAGE = exports.HEYGEN_VIDEO_MISSING_IMAGE_MESSAGE = exports.HEYGEN_VIDEO_MISSING_PROMPT_MESSAGE = exports.HEYGEN_VIDEO_CREDITS_PER_SECOND = exports.HEYGEN_VIDEO_SEED_MAX = exports.HEYGEN_VIDEO_MAX_PROMPT_LENGTH = exports.HEYGEN_VIDEO_MAX_REFERENCE_AUDIOS = exports.HEYGEN_VIDEO_MAX_REFERENCE_VIDEOS = exports.HEYGEN_VIDEO_MAX_REFERENCE_IMAGES = exports.HEYGEN_VIDEO_ASPECTS = exports.HEYGEN_VIDEO_R2V_ASPECTS = exports.HEYGEN_VIDEO_T2V_ASPECTS = exports.HEYGEN_VIDEO_DEFAULT_PROMPT_ENHANCEMENT = exports.HEYGEN_VIDEO_PROMPT_ENHANCEMENTS = exports.HEYGEN_VIDEO_DURATIONS = exports.HEYGEN_VIDEO_DEFAULT_DURATION = exports.HEYGEN_VIDEO_MAX_DURATION = exports.HEYGEN_VIDEO_MIN_DURATION = exports.HEYGEN_VIDEO_DEFAULT_RESOLUTION = exports.HEYGEN_VIDEO_RESOLUTIONS = exports.HEYGEN_VIDEO_ALL_ENDPOINTS = exports.HEYGEN_VIDEO_ENDPOINTS = exports.HEYGEN_VIDEO_MODEL_ID = void 0;
+    exports.HEYGEN_VIDEO_HIGH_RES_ASPECT_MESSAGE = exports.HEYGEN_VIDEO_AUDIO_ONLY_MESSAGE = exports.HEYGEN_VIDEO_MISSING_IMAGE_MESSAGE = exports.HEYGEN_VIDEO_MISSING_PROMPT_MESSAGE = exports.HEYGEN_VIDEO_CREDITS_PER_SECOND = exports.HEYGEN_VIDEO_SEED_MAX = exports.HEYGEN_VIDEO_MAX_PROMPT_LENGTH = exports.HEYGEN_VIDEO_MAX_REFERENCE_AUDIOS = exports.HEYGEN_VIDEO_MAX_REFERENCE_VIDEOS = exports.HEYGEN_VIDEO_MAX_REFERENCE_IMAGES = exports.HEYGEN_VIDEO_HIGH_RES_DEFAULT_ASPECT = exports.HEYGEN_VIDEO_HIGH_RES_RESOLUTIONS = exports.HEYGEN_VIDEO_HIGH_RES_ASPECTS = exports.HEYGEN_VIDEO_ASPECTS = exports.HEYGEN_VIDEO_R2V_ASPECTS = exports.HEYGEN_VIDEO_T2V_ASPECTS = exports.HEYGEN_VIDEO_DEFAULT_PROMPT_ENHANCEMENT = exports.HEYGEN_VIDEO_PROMPT_ENHANCEMENTS = exports.HEYGEN_VIDEO_DURATIONS = exports.HEYGEN_VIDEO_DEFAULT_DURATION = exports.HEYGEN_VIDEO_MAX_DURATION = exports.HEYGEN_VIDEO_MIN_DURATION = exports.HEYGEN_VIDEO_DEFAULT_RESOLUTION = exports.HEYGEN_VIDEO_RESOLUTIONS = exports.HEYGEN_VIDEO_ALL_ENDPOINTS = exports.HEYGEN_VIDEO_ENDPOINTS = exports.HEYGEN_VIDEO_MODEL_ID = void 0;
     exports.isHeygenVideoEndpoint = isHeygenVideoEndpoint;
     exports.heygenVideoKindFromEndpoint = heygenVideoKindFromEndpoint;
     exports.normalizeHeygenVideoResolution = normalizeHeygenVideoResolution;
     exports.normalizeHeygenVideoDuration = normalizeHeygenVideoDuration;
     exports.normalizeHeygenVideoPromptEnhancement = normalizeHeygenVideoPromptEnhancement;
     exports.normalizeHeygenVideoAspectRatio = normalizeHeygenVideoAspectRatio;
+    exports.isHeygenVideoHighRes = isHeygenVideoHighRes;
+    exports.heygenVideoHighResAspectRefusal = heygenVideoHighResAspectRefusal;
     exports.heygenVideoCreditCost = heygenVideoCreditCost;
     exports.heygenVideoCreditCostFromInputs = heygenVideoCreditCostFromInputs;
     exports.resolveHeygenVideoMedia = resolveHeygenVideoMedia;
@@ -8210,6 +8576,9 @@ var require_heygenVideo = __commonJS({
     exports.HEYGEN_VIDEO_T2V_ASPECTS = ["16:9", "21:9", "4:3", "1:1", "3:4", "9:16"];
     exports.HEYGEN_VIDEO_R2V_ASPECTS = ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
     exports.HEYGEN_VIDEO_ASPECTS = ["adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+    exports.HEYGEN_VIDEO_HIGH_RES_ASPECTS = ["16:9", "9:16"];
+    exports.HEYGEN_VIDEO_HIGH_RES_RESOLUTIONS = ["1080p", "2k"];
+    exports.HEYGEN_VIDEO_HIGH_RES_DEFAULT_ASPECT = "16:9";
     exports.HEYGEN_VIDEO_MAX_REFERENCE_IMAGES = 9;
     exports.HEYGEN_VIDEO_MAX_REFERENCE_VIDEOS = 3;
     exports.HEYGEN_VIDEO_MAX_REFERENCE_AUDIOS = 3;
@@ -8224,10 +8593,13 @@ var require_heygenVideo = __commonJS({
     exports.HEYGEN_VIDEO_MISSING_PROMPT_MESSAGE = "HeyGen Video : le prompt est requis.";
     exports.HEYGEN_VIDEO_MISSING_IMAGE_MESSAGE = "HeyGen Video n\xE9cessite une image en entr\xE9e (image de d\xE9part) pour l'image \u2192 vid\xE9o.";
     exports.HEYGEN_VIDEO_AUDIO_ONLY_MESSAGE = "HeyGen Video : un audio de r\xE9f\xE9rence n\xE9cessite au moins une image ou vid\xE9o de r\xE9f\xE9rence.";
+    exports.HEYGEN_VIDEO_HIGH_RES_ASPECT_MESSAGE = "HeyGen Video : en 1080p et 2K, seuls les formats 16:9 et 9:16 sont possibles. Choisis l'un des deux, ou passe en 768p.";
     var RESOLUTION_SET = new Set(exports.HEYGEN_VIDEO_RESOLUTIONS);
     var T2V_ASPECT_SET = new Set(exports.HEYGEN_VIDEO_T2V_ASPECTS);
     var R2V_ASPECT_SET = new Set(exports.HEYGEN_VIDEO_R2V_ASPECTS);
     var ENHANCEMENT_SET = new Set(exports.HEYGEN_VIDEO_PROMPT_ENHANCEMENTS);
+    var HIGH_RES_ASPECT_SET = new Set(exports.HEYGEN_VIDEO_HIGH_RES_ASPECTS);
+    var HIGH_RES_RESOLUTION_SET = new Set(exports.HEYGEN_VIDEO_HIGH_RES_RESOLUTIONS);
     var refusal = (message) => {
       const err = new Error(message);
       err.code = "failed-precondition";
@@ -8296,15 +8668,31 @@ var require_heygenVideo = __commonJS({
       const value = typeof raw === "string" ? raw.trim() : "";
       return ENHANCEMENT_SET.has(value) ? value : exports.HEYGEN_VIDEO_DEFAULT_PROMPT_ENHANCEMENT;
     }
-    function normalizeHeygenVideoAspectRatio(raw, kind) {
+    function normalizeHeygenVideoAspectRatio(raw, kind, resolution) {
       if (kind === "i2v")
         return void 0;
       const value = typeof raw === "string" ? raw.trim() : "";
+      let aspect;
       if (kind === "t2v")
-        return T2V_ASPECT_SET.has(value) ? value : void 0;
-      if (value === "auto")
-        return "adaptive";
-      return R2V_ASPECT_SET.has(value) ? value : void 0;
+        aspect = T2V_ASPECT_SET.has(value) ? value : void 0;
+      else if (value === "auto")
+        aspect = "adaptive";
+      else
+        aspect = R2V_ASPECT_SET.has(value) ? value : void 0;
+      if (resolution !== void 0 && isHeygenVideoHighRes(resolution) && (aspect === void 0 || aspect === "adaptive")) {
+        return exports.HEYGEN_VIDEO_HIGH_RES_DEFAULT_ASPECT;
+      }
+      return aspect;
+    }
+    function isHeygenVideoHighRes(resolution) {
+      return HIGH_RES_RESOLUTION_SET.has(normalizeHeygenVideoResolution(resolution));
+    }
+    function heygenVideoHighResAspectRefusal(aspect, resolution, kind) {
+      if (kind === "i2v" || !isHeygenVideoHighRes(resolution))
+        return null;
+      if (typeof aspect !== "string" || !aspect)
+        return null;
+      return HIGH_RES_ASPECT_SET.has(aspect) ? null : exports.HEYGEN_VIDEO_HIGH_RES_ASPECT_MESSAGE;
     }
     function heygenVideoCreditCost(params) {
       const resolution = normalizeHeygenVideoResolution(params.resolution);
@@ -8360,9 +8748,12 @@ var require_heygenVideo = __commonJS({
       const seed = optionalSeed(dynamicInputs.seed);
       if (seed !== void 0)
         input.seed = seed;
-      const aspect = normalizeHeygenVideoAspectRatio(aspectRatio ?? dynamicInputs.aspect_ratio, media.kind);
+      const aspect = normalizeHeygenVideoAspectRatio(aspectRatio ?? dynamicInputs.aspect_ratio, media.kind, input.resolution);
       if (aspect)
         input.aspect_ratio = aspect;
+      const highResRefusal = heygenVideoHighResAspectRefusal(aspect, input.resolution, media.kind);
+      if (highResRefusal)
+        throw refusal(highResRefusal);
       if (media.kind === "i2v") {
         return { falModelId: exports.HEYGEN_VIDEO_ENDPOINTS.i2v, input: { ...input, image_url: media.start } };
       }
@@ -8399,7 +8790,7 @@ var require_heygenVideo = __commonJS({
         input.seed = seed;
       else
         delete input.seed;
-      const aspect = normalizeHeygenVideoAspectRatio(input.aspect_ratio, kind);
+      const aspect = normalizeHeygenVideoAspectRatio(input.aspect_ratio, kind, input.resolution);
       if (aspect)
         input.aspect_ratio = aspect;
       else
@@ -8438,7 +8829,7 @@ var require_heygenVideo = __commonJS({
       if (kind === "r2v" && urlsOf(input.reference_audio_urls).length > 0 && urlsOf(input.reference_image_urls).length === 0 && urlsOf(input.reference_video_urls).length === 0) {
         return exports.HEYGEN_VIDEO_AUDIO_ONLY_MESSAGE;
       }
-      return null;
+      return heygenVideoHighResAspectRefusal(input.aspect_ratio, input.resolution, kind);
     }
   }
 });
@@ -14824,6 +15215,7 @@ var require_mediaPricing = __commonJS({
     var minimaxH3MultiAngle_1 = require_minimaxH3MultiAngle();
     var wan30_1 = require_wan30();
     var happyHorse_1 = require_happyHorse();
+    var happyWan_1 = require_happyWan();
     var seedance25_1 = require_seedance25();
     var seedanceDims_1 = require_seedanceDims();
     var seedance2Standard_1 = require_seedance2Standard();
@@ -15407,6 +15799,14 @@ var require_mediaPricing = __commonJS({
       const duration = (0, exports.isPayloadView)(inputs) && (isBlank(raw) || raw === "auto") ? 30 : raw;
       const refSeconds = (0, exports.countInputVideos)(inputs) > 0 ? (0, exports.billedInputVideoSeconds)(inputs, wan30_1.WAN30_MAX_REFERENCE_VIDEO_SECONDS, true) : 0;
       return (0, wan30_1.wan30CreditCost)(tier, inputs.resolution, duration, refSeconds);
+    };
+    var happyWanCredits = (tier, family) => (inputs) => {
+      const falModelId = (0, exports.isPayloadView)(inputs) ? String(inputs.falModelId) : void 0;
+      const kind = (0, happyWan_1.happyWanKindForInputs)(family, inputs, falModelId);
+      const inputSeconds = (0, exports.countInputVideos)(inputs) > 0 ? (0, exports.billedInputVideoSeconds)(inputs, happyWan_1.HAPPY_WAN_MAX_INPUT_VIDEO_SECONDS, true) : 0;
+      const raw = inputs.duration;
+      const payloadChooses = Boolean(falModelId) && (isBlank(raw) || raw === "auto");
+      return (0, happyWan_1.happyWanCreditCost)(tier, kind, inputs.resolution, inputs.duration, inputSeconds, payloadChooses);
     };
     var SEEDANCE_DIMS = {
       "480p": { width: 854, height: 480 },
@@ -16345,6 +16745,10 @@ var require_mediaPricing = __commonJS({
       // contrat happyHorse.ts. Défaut (rien d'envoyé) = 1080p 5 s, le défaut FAL.
       "happy-horse-1-0-video": { baseCost: 140, calculateCost: (0, happyHorse_1.happyHorseCreditCostFromInputs)("1.0") },
       "happy-horse-1-1-video": { baseCost: 90, calculateCost: (0, happyHorse_1.happyHorseCreditCostFromInputs)("1.1") },
+      "happy-wan": { baseCost: 100, calculateCost: happyWanCredits("standard", "generate") },
+      "happy-wan-prime": { baseCost: 140, calculateCost: happyWanCredits("prime", "generate") },
+      "happy-wan-extend": { baseCost: 100, calculateCost: happyWanCredits("standard", "extend") },
+      "happy-wan-prime-extend": { baseCost: 140, calculateCost: happyWanCredits("prime", "extend") },
       "minimax-h3": {
         baseCost: 65,
         calculateCost: (inputs) => (0, minimaxH3_1.h3CreditCost)({ resolution: inputs.resolution, duration: inputs.duration })
@@ -17092,8 +17496,8 @@ var createCommandAction = (options) => {
 };
 
 // src/core/localAuth.ts
-import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { randomBytes as randomBytes2 } from "node:crypto";
 import { dirname as dirname2, join as join2 } from "node:path";
 import { homedir as homedir2 } from "node:os";
 
@@ -17255,8 +17659,20 @@ var normalizeAppBaseUrl = (value) => {
   }
   return url.origin;
 };
+var FUNCTIONS_HOST_ALLOWLIST = /* @__PURE__ */ new Set([
+  "us-central1-beemm-vision.cloudfunctions.net",
+  "beemm.pathestudio.ai"
+]);
+var isAllowedFunctionsHost = (url) => LOOPBACK_HOSTS.has(url.hostname) || FUNCTIONS_HOST_ALLOWLIST.has(url.hostname);
 var normalizeFunctionsBaseUrl = (value) => {
   const url = parseSafeHttpUrl(value);
+  if (url && !isAllowedFunctionsHost(url)) {
+    throw new CliError({
+      type: "validation_error",
+      message: `Functions base URL refused: host "${url.hostname}" is not a Beemm Vision host. Allowed hosts: ${[...FUNCTIONS_HOST_ALLOWLIST].join(", ")}, and localhost / 127.0.0.1 / [::1] for the emulators. Fix it with \`beemmvision config set --functions-base-url <url>\`, BEEMMVISION_FUNCTIONS_BASE_URL or --functions-base-url.`,
+      exitCode: EXIT_CODES.VALIDATION
+    });
+  }
   if (!url) {
     throw new CliError({
       type: "validation_error",
@@ -17268,9 +17684,30 @@ var normalizeFunctionsBaseUrl = (value) => {
 };
 
 // src/core/localConfig.ts
-import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync as existsSync2, readFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { homedir } from "node:os";
+
+// src/core/privateFile.ts
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+var writePrivateFileAtomic = (filePath, content) => {
+  const dir = dirname(filePath);
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true, mode: 448 });
+  }
+  const tempPath = `${filePath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    writeFileSync(tempPath, content, { encoding: "utf8", mode: 384 });
+    renameSync(tempPath, filePath);
+  } catch (error) {
+    rmSync(tempPath, { force: true });
+    throw error;
+  }
+};
+
+// src/core/localConfig.ts
 var resolveConfigHome = (env) => {
   if (env.XDG_CONFIG_HOME && env.XDG_CONFIG_HOME.trim()) {
     return env.XDG_CONFIG_HOME;
@@ -17289,7 +17726,7 @@ var getVisionboardConfigFilePath = (env = process.env) => {
 };
 var loadVisionboardCliConfig = (env = process.env) => {
   const configFilePath = getVisionboardConfigFilePath(env);
-  if (!existsSync(configFilePath)) {
+  if (!existsSync2(configFilePath)) {
     return {};
   }
   try {
@@ -17308,14 +17745,13 @@ var writeVisionboardCliConfig = (patch, env = process.env) => {
     ...patch,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
-  mkdirSync(dirname(configFilePath), { recursive: true });
-  writeFileSync(configFilePath, `${JSON.stringify(next, null, 2)}
-`, "utf8");
+  writePrivateFileAtomic(configFilePath, `${JSON.stringify(next, null, 2)}
+`);
   return configFilePath;
 };
 var clearVisionboardCliConfig = (env = process.env) => {
   const configFilePath = getVisionboardConfigFilePath(env);
-  if (existsSync(configFilePath)) {
+  if (existsSync2(configFilePath)) {
     unlinkSync(configFilePath);
   }
   return configFilePath;
@@ -17344,7 +17780,7 @@ var getVisionboardAuthFilePath = (env = process.env) => {
 };
 var loadStoredAuth = (env = process.env) => {
   const authFilePath = getVisionboardAuthFilePath(env);
-  if (!existsSync2(authFilePath)) {
+  if (!existsSync3(authFilePath)) {
     return void 0;
   }
   try {
@@ -17372,23 +17808,23 @@ var storeAuthSession = (input, env = process.env) => {
     cliGrantSecret: input.cliGrantId && input.cliGrantSecret ? input.cliGrantSecret : void 0,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
-  const tempPath = `${authFilePath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  const tempPath = `${authFilePath}.${process.pid}.${randomBytes2(4).toString("hex")}.tmp`;
   try {
     writeFileSync2(tempPath, `${JSON.stringify(document, null, 2)}
 `, {
       encoding: "utf8",
       mode: 384
     });
-    renameSync(tempPath, authFilePath);
+    renameSync2(tempPath, authFilePath);
   } catch (error) {
-    rmSync(tempPath, { force: true });
+    rmSync2(tempPath, { force: true });
     throw error;
   }
   return authFilePath;
 };
 var clearStoredFirebaseIdToken = (env = process.env) => {
   const authFilePath = getVisionboardAuthFilePath(env);
-  rmSync(authFilePath, { force: true });
+  rmSync2(authFilePath, { force: true });
   return authFilePath;
 };
 var decodeBase64Url = (value) => {
@@ -17456,8 +17892,9 @@ var readStoredAppCheckCredential = (env = process.env, nowMs = Date.now()) => {
   };
 };
 var EXPECTED_ISSUER_PREFIX = "https://securetoken.google.com/";
+var DEFAULT_EXPECTED_AUDIENCE = "beemm-vision";
 var getExpectedAudience = () => {
-  return readCliEnvVar(process.env, "EXPECTED_TOKEN_AUDIENCE");
+  return readCliEnvVar(process.env, "EXPECTED_TOKEN_AUDIENCE") || DEFAULT_EXPECTED_AUDIENCE;
 };
 var decodeFirebaseIdTokenClaims = (token) => {
   const parts = token.split(".");
@@ -17482,18 +17919,15 @@ var decodeFirebaseIdTokenClaims = (token) => {
     throw new Error("Invalid Firebase ID token: audience (aud) is missing.");
   }
   const expectedAudience = getExpectedAudience();
-  if (expectedAudience) {
-    if (aud !== expectedAudience && aud !== projectIdFromIss) {
-      throw new Error(
-        `Invalid Firebase ID token: audience (aud) "${aud}" does not match expected "${expectedAudience}" or project "${projectIdFromIss}".`
-      );
-    }
-  } else {
-    if (aud !== projectIdFromIss) {
-      throw new Error(
-        `Invalid Firebase ID token: audience (aud) "${aud}" does not match project ID from issuer "${projectIdFromIss}".`
-      );
-    }
+  if (aud !== expectedAudience) {
+    throw new Error(
+      `Invalid Firebase ID token: audience (aud) "${aud}" does not match expected "${expectedAudience}".`
+    );
+  }
+  if (aud !== projectIdFromIss) {
+    throw new Error(
+      `Invalid Firebase ID token: audience (aud) "${aud}" does not match project ID from issuer "${projectIdFromIss}".`
+    );
   }
   const exp = claims.exp;
   if (typeof exp !== "number") {
@@ -17639,7 +18073,7 @@ var getValidFirebaseIdToken = async (env = process.env) => {
 
 // src/core/browserAuth.ts
 import { createServer } from "node:http";
-import { randomBytes as randomBytes2 } from "node:crypto";
+import { randomBytes as randomBytes3 } from "node:crypto";
 import { URL as URL2 } from "node:url";
 
 // src/core/loopbackCrypto.ts
@@ -17770,10 +18204,11 @@ var createBrowserAuthSession = async (baseAppUrl, options = {}) => {
   const host = options.host || "127.0.0.1";
   const callbackPath = options.callbackPath || "/cli-auth/callback";
   const timeoutMs = options.timeoutMs ?? 18e4;
-  const state = randomBytes2(24).toString("hex");
+  const state = randomBytes3(24).toString("hex");
   const keyPair = generateLoopbackKeyPair();
   const expiresAtSeconds = Math.floor((Date.now() + timeoutMs) / 1e3);
   const deferredToken = createDeferred();
+  let callbackAccepted = false;
   let pendingError = null;
   const server = createServer(async (request, response) => {
     try {
@@ -17791,6 +18226,10 @@ var createBrowserAuthSession = async (baseAppUrl, options = {}) => {
         return;
       }
       if (request.method === "POST" && requestUrl.pathname === callbackPath) {
+        if (callbackAccepted) {
+          writeJson(response, 409, { ok: false, error: "Callback already used" }, baseAppUrl);
+          return;
+        }
         let envelope;
         try {
           envelope = await readJsonBody(request);
@@ -17856,6 +18295,11 @@ var createBrowserAuthSession = async (baseAppUrl, options = {}) => {
           writeJson(response, 400, { ok: false, error: "Invalid firebaseIdToken" }, baseAppUrl);
           return;
         }
+        if (callbackAccepted) {
+          writeJson(response, 409, { ok: false, error: "Callback already used" }, baseAppUrl);
+          return;
+        }
+        callbackAccepted = true;
         writeHtml(
           response,
           200,
@@ -17882,6 +18326,7 @@ var createBrowserAuthSession = async (baseAppUrl, options = {}) => {
         if (!deferredToken.settled) {
           deferredToken.resolve({ firebaseIdToken, refreshToken, apiKey, appCheckToken, cliGrantId, cliGrantSecret });
         }
+        server.close();
         return;
       }
       writeJson(response, 404, { ok: false, error: "Not found" }, baseAppUrl);
@@ -17954,6 +18399,7 @@ var createBrowserAuthSession = async (baseAppUrl, options = {}) => {
     },
     close: async () => {
       clearTimeout(timeout);
+      if (!server.listening) return;
       await new Promise((resolve6, reject) => {
         server.close((error) => {
           if (error) {
@@ -18067,7 +18513,8 @@ var revokeStoredCliGrant = async (options) => {
 
 // src/core/terminalText.ts
 var TERMINAL_CONTROL_CHARACTERS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
-var sanitizeForTerminal = (value) => value.replace(/\r\n/g, "\n").replace(TERMINAL_CONTROL_CHARACTERS, (character) => `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`);
+var TERMINAL_BIDI_CHARACTERS = /[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+var sanitizeForTerminal = (value) => value.replace(/\r\n/g, "\n").replace(TERMINAL_CONTROL_CHARACTERS, (character) => `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`).replace(TERMINAL_BIDI_CHARACTERS, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 // src/core/tokenArgvWarning.ts
 var DEPRECATED_TOKEN_OPTION_HELP = "DEPRECATED: visible to other local users (ps, /proc) while the command runs. Use the BEEMMVISION_FIREBASE_ID_TOKEN environment variable or `beemmvision auth login` instead";
@@ -18685,8 +19132,8 @@ import { z as z5 } from "zod";
 var import_catalog = __toESM(require_catalog(), 1);
 
 // src/core/localProject.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync3, readFileSync as readFileSync4, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname3, join as join3 } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync4, rmSync as rmSync3 } from "node:fs";
+import { join as join3 } from "node:path";
 import { homedir as homedir3 } from "node:os";
 var resolveConfigHome3 = (env) => {
   if (env.XDG_CONFIG_HOME && env.XDG_CONFIG_HOME.trim()) {
@@ -18706,7 +19153,7 @@ var getVisionboardProjectFilePath = (env = process.env) => {
 };
 var loadStoredProjectId = (env = process.env) => {
   const projectFilePath = getVisionboardProjectFilePath(env);
-  if (!existsSync3(projectFilePath)) {
+  if (!existsSync4(projectFilePath)) {
     return void 0;
   }
   try {
@@ -18719,18 +19166,16 @@ var loadStoredProjectId = (env = process.env) => {
 };
 var storeProjectId = (projectId, env = process.env) => {
   const projectFilePath = getVisionboardProjectFilePath(env);
-  mkdirSync3(dirname3(projectFilePath), { recursive: true });
-  writeFileSync3(
+  writePrivateFileAtomic(
     projectFilePath,
     `${JSON.stringify({ projectId, updatedAt: (/* @__PURE__ */ new Date()).toISOString() }, null, 2)}
-`,
-    "utf8"
+`
   );
   return projectFilePath;
 };
 var clearStoredProjectId = (env = process.env) => {
   const projectFilePath = getVisionboardProjectFilePath(env);
-  rmSync2(projectFilePath, { force: true });
+  rmSync3(projectFilePath, { force: true });
   return projectFilePath;
 };
 
@@ -19057,7 +19502,8 @@ var WorkflowGenerateImportRunOptionsSchema = z9.object({
   generationStrategy: z9.string().min(1).optional(),
   priorQuestionRounds: z9.number().int().nonnegative().optional(),
   answersJson: z9.string().min(2).optional(),
-  output: z9.string().min(1).optional()
+  output: z9.string().min(1).optional(),
+  yes: z9.boolean().optional()
 });
 var parseAnswersJson = (raw) => {
   if (!raw) return void 0;
@@ -19094,6 +19540,13 @@ var persistPortableWorkflow2 = async (outputPath, portableWorkflow) => {
 };
 var workflowGenerateImportRunHandler = async (options, context) => {
   const projectId = resolveProjectIdOrThrow(options.projectId, context.runtimeConfig.currentProjectId);
+  if (!options.yes && (context.json || !process.stdin.isTTY)) {
+    throw new CliError({
+      type: "validation_error",
+      message: "D\xE9pense non confirm\xE9e : cette commande g\xE9n\xE8re puis lance le workflow, qui peut co\xFBter des cr\xE9dits. Aucune confirmation n'est possible hors terminal ; relance avec --yes pour lancer.",
+      exitCode: EXIT_CODES.VALIDATION
+    });
+  }
   const answers = parseAnswersJson(options.answersJson);
   const generation = import_samyWorkflow.WorkflowAssistantGenerateResponseSchema.parse(
     await context.transport.generateWorkflow({
@@ -19172,7 +19625,7 @@ var workflowGenerateImportRunHandler = async (options, context) => {
   };
 };
 var registerWorkflowGenerateImportRunCommand = (workflowCommand, context) => {
-  workflowCommand.command("generate-import-run").description("Generate a workflow, import it, then run it when supported by the transport").option("--project-id <projectId>", "Target project identifier").requiredOption("--workflow-id <workflowId>", "Target workflow identifier").requiredOption("--prompt <prompt>", "Prompt to send to Samy").option("--workflow-name <name>", "Optional workflow name override").option("--assistant-mode <mode>", "Assistant mode").option("--style-preset <preset>", "Style preset").option("--generation-strategy <strategy>", "Generation strategy").option("--prior-question-rounds <count>", "Number of prior clarification rounds", (value) => Number(value)).option("--answers-json <json>", "JSON object of Samy clarification answers").option("--output <path>", "Write the generated workflow JSON to a file before import").action(
+  workflowCommand.command("generate-import-run").description("Generate a workflow, import it, then run it when supported by the transport").option("--project-id <projectId>", "Target project identifier").requiredOption("--workflow-id <workflowId>", "Target workflow identifier").requiredOption("--prompt <prompt>", "Prompt to send to Samy").option("--workflow-name <name>", "Optional workflow name override").option("--assistant-mode <mode>", "Assistant mode").option("--style-preset <preset>", "Style preset").option("--generation-strategy <strategy>", "Generation strategy").option("--prior-question-rounds <count>", "Number of prior clarification rounds", (value) => Number(value)).option("--answers-json <json>", "JSON object of Samy clarification answers").option("--output <path>", "Write the generated workflow JSON to a file before import").option("--yes", "Confirm the generation and run (required when not on a terminal)").action(
     createCommandAction({
       context,
       commandName: "workflow.generate-import-run",
@@ -19604,6 +20057,12 @@ var RETIRED_MODEL_ALIASES = {
   "google/gemini-2.5-flash": "google/gemini-3.5-flash-lite",
   "google/gemini-2.5-pro": "google/gemini-3.8-flash"
 };
+var hasKnownPricingRule = (modelId, inputs = {}, ctx = {}) => {
+  const prepared = (0, import_mediaPricing.preparePricingInputs)(inputs, ctx);
+  const billedId = RETIRED_MODEL_ALIASES[modelId] ?? modelId;
+  const { adapterId } = (0, import_modelFamilies.resolveModelVariant)(billedId, prepared);
+  return Boolean(AI_PRICING[adapterId] ?? AI_PRICING[billedId]);
+};
 var calculateGenerationCost = (modelId, inputs = {}, ctx = {}) => {
   const prepared = (0, import_mediaPricing.preparePricingInputs)(inputs, ctx);
   const billedId = RETIRED_MODEL_ALIASES[modelId] ?? modelId;
@@ -19614,10 +20073,44 @@ var calculateGenerationCost = (modelId, inputs = {}, ctx = {}) => {
   return rule.baseCost;
 };
 
+// src/core/workflowFreeNodes.ts
+var CLI_FREE_NODE_TYPES = /* @__PURE__ */ new Set([
+  // source
+  "text",
+  "number",
+  "toggle",
+  "listSelector",
+  "seed",
+  "array",
+  "file",
+  "import",
+  // structure
+  "note",
+  "group",
+  // préparation sans modèle
+  "concat",
+  "colorPalette",
+  // sortie
+  "preview",
+  "compare",
+  "panorama360",
+  "outputToBoard",
+  // aiguillage
+  "router",
+  // retouches locales
+  "crop",
+  "blur",
+  "invert",
+  "channels",
+  "levels",
+  "videoFrame"
+]);
+
 // src/commands/workflow/run.ts
 var WorkflowRunOptionsSchema = z14.object({
   projectId: z14.string().min(1).optional(),
-  workflowId: z14.string().min(1, "workflowId is required")
+  workflowId: z14.string().min(1, "workflowId is required"),
+  yes: z14.boolean().optional()
 });
 var formatCredits = (credits) => {
   return credits.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -19647,23 +20140,50 @@ var promptConfirmation = async (question) => {
 };
 var estimateWorkflowCost = (workflow) => {
   let total = 0;
+  const unpriced = [];
   for (const node of workflow.nodes) {
     if (node.bypass === true) continue;
+    const label = node.label || node.type;
+    let modelId = null;
     if (node.type === "imageModel") {
-      const modelId = String(node.inputs?.modelId || "seedream");
-      total += calculateGenerationCost(modelId, node.inputs || {});
+      modelId = String(node.inputs?.modelId || "seedream");
+    } else if (node.type === "anyLlm" || node.type === "imageDescriber") {
+      modelId = String(node.inputs?.model || node.inputs?.modelId || "google/gemini-3.5-flash-lite");
+    } else if (node.type === "promptEnhancer") {
+      modelId = String(node.inputs?.model || "google/gemini-3.5-flash-lite");
+    } else if (CLI_FREE_NODE_TYPES.has(node.type)) {
+      continue;
+    } else {
+      unpriced.push(label);
+      continue;
     }
-    if (node.type === "anyLlm" || node.type === "imageDescriber") {
-      const modelId = String(node.inputs?.model || node.inputs?.modelId || "google/gemini-3.5-flash-lite");
-      total += calculateGenerationCost(modelId, node.inputs || {});
+    if (!hasKnownPricingRule(modelId, node.inputs || {})) {
+      unpriced.push(label);
+      continue;
     }
-    if (node.type === "promptEnhancer") {
-      const modelId = String(node.inputs?.model || "google/gemini-3.5-flash-lite");
-      total += calculateGenerationCost(modelId, node.inputs || {});
-    }
+    total += calculateGenerationCost(modelId, node.inputs || {});
   }
-  return (0, import_mediaPricing.roundCostUpToHundredth)(total);
+  return { credits: (0, import_mediaPricing.roundCostUpToHundredth)(total), unpriced };
 };
+var readWorkflowEstimate = async (transport, projectId, workflowId) => {
+  try {
+    return estimateWorkflowCost(await transport.exportWorkflow({ projectId, workflowId }));
+  } catch {
+    return null;
+  }
+};
+var describeEstimate = (estimate) => {
+  if (estimate === null) return "inconnu (devis illisible)";
+  if (estimate.unpriced.length === 0) return `${formatCredits(estimate.credits)} credits`;
+  return `au moins ${formatCredits(estimate.credits)} credits (non calculable ici : ${estimate.unpriced.map((label) => sanitizeForTerminal(label)).join(", ")})`;
+};
+var mayCharge = (estimate) => estimate === null || estimate.credits > 0 || estimate.unpriced.length > 0;
+var isInteractiveConfirmation = () => Boolean(process.stdin.isTTY);
+var spendRefusal = (estimateText) => new CliError({
+  type: "validation_error",
+  message: `D\xE9pense non confirm\xE9e : co\xFBt estim\xE9 ${estimateText}. Aucune confirmation n'est possible hors terminal ; relance avec --yes pour lancer.`,
+  exitCode: EXIT_CODES.VALIDATION
+});
 var renderDashboard = (nodeStates, creditsInfo, workflowUrl, progress) => {
   const lines = [];
   lines.push("");
@@ -19754,34 +20274,35 @@ var workflowRunHandler = async (options, context) => {
       );
     }
   }
+  const estimate = await readWorkflowEstimate(transport, projectId, options.workflowId);
+  const charges = mayCharge(estimate);
   if (!context.json) {
     context.output.writeHuman(`
 \u{1F517} Open in browser: ${workflowUrl}
 `);
-    let estimatedCost = 0;
-    try {
-      const workflow = await transport.exportWorkflow({ projectId, workflowId: options.workflowId });
-      estimatedCost = estimateWorkflowCost(workflow);
-    } catch {
+  }
+  if (charges && !options.yes) {
+    if (context.json || !isInteractiveConfirmation()) {
+      throw spendRefusal(describeEstimate(estimate));
     }
+  }
+  if (!context.json && charges) {
     const balanceLine = credits === null ? "   Your balance: unavailable (see above)" : `   Your balance: ${formatCredits(credits)} credits`;
-    if (estimatedCost > 0 && process.stdin.isTTY) {
-      context.output.writeHuman(`
-\u{1F4B0} Estimated cost: ${formatCredits(estimatedCost)} credits`);
-      context.output.writeHuman(`${balanceLine}
+    context.output.writeHuman(`
+\u{1F4B0} Estimated cost: ${describeEstimate(estimate)}`);
+    context.output.writeHuman(`${balanceLine}
 `);
-      const answer = await promptConfirmation("Continue? (y/n): ");
-      if (answer.toLowerCase() !== "y") {
-        context.output.writeHuman("\nCancelled.\n");
-        process.exit(0);
-      }
-    } else if (estimatedCost > 0) {
-      context.output.writeHuman(`
-\u{1F4B0} Estimated cost: ${formatCredits(estimatedCost)} credits`);
-      context.output.writeHuman(balanceLine);
-      context.output.writeHuman(`   (Non-interactive mode: proceeding automatically)
-`);
+  }
+  if (charges && !options.yes) {
+    const answer = await promptConfirmation("Continue? (y/n): ");
+    if (answer.toLowerCase() !== "y") {
+      context.output.writeHuman("\nCancelled.\n");
+      process.exit(0);
     }
+  } else if (charges && !context.json) {
+    context.output.writeHuman("   (--yes : lancement confirm\xE9)\n");
+  }
+  if (!context.json) {
     if (credits !== null && credits < 10) {
       context.output.writeHuman(`
 \u26A0\uFE0F  Warning: Low credit balance (${formatCredits(credits)} credits).
@@ -19872,7 +20393,7 @@ var workflowRunHandler = async (options, context) => {
   };
 };
 var registerWorkflowRunCommand = (workflowCommand, context) => {
-  workflowCommand.command("run").description("Run a workflow and collect artifacts when supported by the transport").option("--project-id <projectId>", "Target project identifier").requiredOption("--workflow-id <workflowId>", "Target workflow identifier").action(
+  workflowCommand.command("run").description("Run a workflow and collect artifacts when supported by the transport").option("--project-id <projectId>", "Target project identifier").requiredOption("--workflow-id <workflowId>", "Target workflow identifier").option("--yes", "Confirm a run that may spend credits (required when not on a terminal)").action(
     createCommandAction({
       context,
       commandName: "workflow.run",
@@ -21547,7 +22068,7 @@ var createProgram = (context, captureCommanderOutput) => {
       return command.options.some((option) => !option.hidden) ? term : term.replace(" [options]", "");
     }
   });
-  program.name("beemmvision").version("0.4.7").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
+  program.name("beemmvision").version("0.4.8").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
     // Both streams are tapped, because Commander picks the stream itself:
     // `--help` writes to stdout, while a bare command group and `help
     // <unknown>` write the very same help to stderr. The capture is only

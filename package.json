@@ -1,8 +1,11 @@
 {
   "name": "beemmvision-cli",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "CLI Beemm Vision pilotable par des agents IA",
   "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "bin": {
     "visionboard": "./index.js",
     "beemmvision": "./index.js"
