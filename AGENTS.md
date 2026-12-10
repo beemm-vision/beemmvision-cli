@@ -34,12 +34,13 @@ remplacer `index.js` par un nouveau bundle, monter la version dans
    (jamais `--force`, jamais `git pull`, qui remettrait les anciens commits).
 5. **PR** titrée `[BV-123] Description`. Le check « Vérifier le bundle »
    (`.github/workflows/verify.yml` : `npm ci`, `--version` égale à
-   `package.json`, `--help`) est exigé sur `main`. Merge classique par
-   l'auto-merge (`gh pr merge <n> --auto --merge`), jamais de squash.
-   **Qui merge ?** L'agent ouvre la PR et pose l'auto-merge lui-même, sans
-   demander : la CI bloque tout ce qui ne passe pas. Prérequis inchangés :
+   `package.json`, `--help`) est exigé sur `main`. L'auto-merge n'est pas
+   activé sur ce dépôt : attendre le check vert (`gh pr checks <n> --watch`),
+   puis `gh pr merge <n> --merge` (merge classique, jamais de squash).
+   **Qui merge ?** L'agent ouvre la PR et la merge lui-même dès que le check
+   est vert, sans demander : la CI bloque tout ce qui ne passe pas. Prérequis inchangés :
    test vu rouge puis vert, revue adverse avant la PR. **Exception : la PR
-   est ouverte SANS auto-merge et l'agent demande au mainteneur « Je peux merger la
+   n'est pas mergée et l'agent demande au mainteneur « Je peux merger la
    PR #N ? » (impact en deux lignes)** quand elle touche :
    - l'**argent** : crédits, prix, coût d'une commande, plafonds ;
    - l'**UI/UX** : tout ce qu'un utilisateur voit ou fait autrement (écran,
