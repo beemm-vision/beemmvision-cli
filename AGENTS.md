@@ -34,8 +34,21 @@ remplacer `index.js` par un nouveau bundle, monter la version dans
    (jamais `--force`, jamais `git pull`, qui remettrait les anciens commits).
 5. **PR** titrée `[BV-123] Description`. Le check « Vérifier le bundle »
    (`.github/workflows/verify.yml` : `npm ci`, `--version` égale à
-   `package.json`, `--help`) est exigé sur `main`. La PR est relue, puis
-   mergée en merge classique (`gh pr merge <n> --auto --merge`).
+   `package.json`, `--help`) est exigé sur `main`. L'auto-merge n'est pas
+   activé sur ce dépôt : attendre le check vert (`gh pr checks <n> --watch`),
+   puis `gh pr merge <n> --merge` (merge classique, jamais de squash).
+   **Qui merge ?** L'agent ouvre la PR et la merge lui-même dès que le check
+   est vert, sans demander : la CI bloque tout ce qui ne passe pas. Prérequis inchangés :
+   test vu rouge puis vert, revue adverse avant la PR. **Exception : la PR
+   n'est pas mergée et l'agent demande au mainteneur « Je peux merger la
+   PR #N ? » (impact en deux lignes)** quand elle touche :
+   - l'**argent** : crédits, prix, coût d'une commande, plafonds ;
+   - l'**UI/UX** : tout ce qu'un utilisateur voit ou fait autrement (écran,
+     texte, parcours, e-mail, sortie de commande) ;
+   - le **juridique** : CGU/CGV, confidentialité, RGPD, mentions légales,
+     mineurs, AI Act, cookies, licences ;
+   - un point **critique** : connexion et jetons, commandes qui écrivent ou dépensent, publication npm, CI.
+   Dans le doute, demander.
 6. **Après le merge** : `git worktree remove .worktrees/BV-123-mon-sujet`, puis
    `git branch -d feat/BV-123-mon-sujet`.
 
