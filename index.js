@@ -904,7 +904,11 @@ var require_ltx25 = __commonJS({
   "../packages/workflow-contracts/dist/ltx25.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.LTX25_ENDPOINTS = exports.LTX25_GUIDANCE_MAX = exports.LTX25_GUIDANCE_MIN = exports.LTX25_AUDIO_MAX_SECONDS = exports.LTX25_AUDIO_MIN_SECONDS = exports.LTX25_PROMPT_MAX_LENGTH = exports.LTX25_DEFAULT_FPS = exports.LTX25_DEFAULT_RESOLUTION = exports.LTX25_DEFAULT_DURATION = exports.LTX25_MODE_SPECS = exports.LTX25_CAMERA_MOTIONS = void 0;
+    exports.LTX25_ENDPOINTS = exports.LTX25_GUIDANCE_MAX = exports.LTX25_GUIDANCE_MIN = exports.LTX25_AUDIO_MAX_SECONDS_BY_MODE = exports.LTX25_AUDIO_BILLING_MAX_SECONDS = exports.LTX25_AUDIO_MIN_SECONDS = exports.LTX25_PROMPT_MAX_LENGTH = exports.LTX25_DEFAULT_FPS = exports.LTX25_DEFAULT_RESOLUTION = exports.LTX25_DEFAULT_DURATION = exports.LTX25_MODE_SPECS = exports.LTX25_CAMERA_MOTIONS = void 0;
+    exports.ltx25ModeOfModelId = ltx25ModeOfModelId;
+    exports.ltx25AudioMaxSeconds = ltx25AudioMaxSeconds;
+    exports.ltx25AudioDurationRefusal = ltx25AudioDurationRefusal;
+    exports.ltx25RenderOverCap = ltx25RenderOverCap;
     exports.normalizeLtx25Resolution = normalizeLtx25Resolution;
     exports.normalizeLtx25Duration = normalizeLtx25Duration;
     exports.normalizeLtx25Fps = normalizeLtx25Fps;
@@ -947,7 +951,36 @@ var require_ltx25 = __commonJS({
     exports.LTX25_DEFAULT_FPS = 25;
     exports.LTX25_PROMPT_MAX_LENGTH = 5e3;
     exports.LTX25_AUDIO_MIN_SECONDS = 2;
-    exports.LTX25_AUDIO_MAX_SECONDS = 20;
+    exports.LTX25_AUDIO_BILLING_MAX_SECONDS = 20;
+    exports.LTX25_AUDIO_MAX_SECONDS_BY_MODE = {
+      fast: 20,
+      pro: 10
+    };
+    function ltx25ModeOfModelId(modelId) {
+      return modelId === "ltx-25-fast" ? "fast" : modelId === "ltx-25-pro" ? "pro" : null;
+    }
+    function ltx25AudioMaxSeconds(mode) {
+      return exports.LTX25_AUDIO_MAX_SECONDS_BY_MODE[mode];
+    }
+    var LTX25_AUDIO_MAX_TOLERANCE_SECONDS = 0.05;
+    var frenchSeconds = (n) => `${(Math.round(n * 10) / 10).toString().replace(".", ",")} s`;
+    function ltx25AudioDurationRefusal(mode, measuredSeconds) {
+      if (typeof measuredSeconds !== "number" || !Number.isFinite(measuredSeconds) || measuredSeconds <= 0) {
+        return null;
+      }
+      const max = ltx25AudioMaxSeconds(mode);
+      if (measuredSeconds <= max + LTX25_AUDIO_MAX_TOLERANCE_SECONDS)
+        return null;
+      const heard = frenchSeconds(measuredSeconds);
+      const fast = ltx25AudioMaxSeconds("fast");
+      return mode === "pro" ? `LTX 2.5 Pro anime un audio de ${max} s au plus (le tien dure au moins ${heard}) : coupe-le, ou choisis LTX 2.5 Fast, qui va jusqu\u2019\xE0 ${fast} s.` : `LTX 2.5 Fast anime un audio de ${max} s au plus (le tien dure au moins ${heard}) : coupe-le.`;
+    }
+    function ltx25RenderOverCap(mode, renderedSeconds) {
+      const parsed = typeof renderedSeconds === "number" ? renderedSeconds : Number(renderedSeconds);
+      if (renderedSeconds === null || renderedSeconds === void 0 || !Number.isFinite(parsed))
+        return false;
+      return parsed > ltx25AudioMaxSeconds(mode) + LTX25_AUDIO_MAX_TOLERANCE_SECONDS;
+    }
     exports.LTX25_GUIDANCE_MIN = 1;
     exports.LTX25_GUIDANCE_MAX = 50;
     exports.LTX25_ENDPOINTS = {
@@ -1055,16 +1088,17 @@ var require_ltx25 = __commonJS({
       return ltx25CreditsPerSecond(mode, resolution) * normalizeLtx25Duration(duration, mode);
     }
     function ltx25BillableAudioSeconds(seconds) {
+      const max = exports.LTX25_AUDIO_BILLING_MAX_SECONDS;
       const parsed = Number(seconds);
       if (!Number.isFinite(parsed) || parsed <= 0)
-        return exports.LTX25_AUDIO_MAX_SECONDS;
-      return Math.min(exports.LTX25_AUDIO_MAX_SECONDS, Math.max(exports.LTX25_AUDIO_MIN_SECONDS, Math.ceil(parsed)));
+        return max;
+      return Math.min(max, Math.max(exports.LTX25_AUDIO_MIN_SECONDS, Math.ceil(parsed)));
     }
     function ltx25AudioCreditCost(params) {
       return ltx25CreditsPerSecond(params.mode, exports.LTX25_DEFAULT_RESOLUTION) * ltx25BillableAudioSeconds(params.seconds);
     }
     function ltx25AudioReservation(mode) {
-      return ltx25AudioCreditCost({ mode, seconds: exports.LTX25_AUDIO_MAX_SECONDS });
+      return ltx25AudioCreditCost({ mode, seconds: exports.LTX25_AUDIO_BILLING_MAX_SECONDS });
     }
     function normalizeLtx25GuidanceScale(value) {
       const parsed = Number(value);
@@ -5986,8 +6020,10 @@ var require_happyWan = __commonJS({
         if (pool[0])
           input.video_url = pool[0];
         withList(input, "reference_video_urls", pool.slice(1, 1 + exports.HAPPY_WAN_MAX_EXTRA_VIDEOS));
-        withList(input, "reference_image_urls", media.images.slice(0, exports.HAPPY_WAN_MAX_REF_IMAGES));
-        withList(input, "reference_audio_urls", media.audios);
+        if (kind === "edit") {
+          withList(input, "reference_image_urls", media.images.slice(0, exports.HAPPY_WAN_MAX_REF_IMAGES));
+          withList(input, "reference_audio_urls", media.audios);
+        }
         if (kind === "extend")
           input.duration = normalizeHappyWanDuration(dynamicInputs.duration);
         return { falModelId: endpoints[kind], input };
@@ -6037,11 +6073,11 @@ var require_happyWan = __commonJS({
           input.reference_video_urls = extras;
         else
           delete input.reference_video_urls;
-        if (images.length)
+        if (images.length && spec.kind === "edit")
           input.reference_image_urls = images;
         else
           delete input.reference_image_urls;
-        if (audios.length)
+        if (audios.length && spec.kind === "edit")
           input.reference_audio_urls = audios;
         else
           delete input.reference_audio_urls;
@@ -11649,7 +11685,7 @@ var require_flux31Image = __commonJS({
   "../packages/workflow-contracts/dist/flux31Image.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.flux31Credits = exports.isFlux31Endpoint = exports.FLUX31_ENDPOINTS = void 0;
+    exports.hardenFlux31PromptExpansion = exports.flux31Credits = exports.isFlux31Endpoint = exports.FLUX31_ENDPOINTS = void 0;
     exports.flux31Resolution = flux31Resolution;
     exports.buildFlux31Request = buildFlux31Request;
     var flux3Image_1 = require_flux3Image();
@@ -11670,14 +11706,26 @@ var require_flux31Image = __commonJS({
       return prices[flux31Resolution(value)];
     };
     exports.flux31Credits = flux31Credits;
+    var promptExpansionOn = (value) => value === true || value === "true";
     function buildFlux31Request(model, params) {
+      const { promptExpansion, ...rest } = params;
       const { input } = (0, flux3Image_1.buildFlux3ImageFalRequest)({
-        ...params,
-        resolution: flux31Resolution(params.resolution),
+        ...rest,
+        resolution: flux31Resolution(rest.resolution),
         edit: !model.endsWith("-t2i")
       });
+      if (promptExpansionOn(promptExpansion))
+        input.enable_prompt_expansion = true;
       return { falModelId: exports.FLUX31_ENDPOINTS[model], input };
     }
+    var hardenFlux31PromptExpansion = (input) => {
+      if (promptExpansionOn(input.enable_prompt_expansion))
+        input.enable_prompt_expansion = true;
+      else
+        delete input.enable_prompt_expansion;
+      return input;
+    };
+    exports.hardenFlux31PromptExpansion = hardenFlux31PromptExpansion;
   }
 });
 
@@ -11852,6 +11900,190 @@ var require_nanoBanana21 = __commonJS({
       return input;
     };
     exports.hardenNanoBanana21Input = hardenNanoBanana21Input;
+  }
+});
+
+// ../packages/workflow-contracts/dist/nanoBanana3.js
+var require_nanoBanana3 = __commonJS({
+  "../packages/workflow-contracts/dist/nanoBanana3.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.hardenNanoBanana3Input = exports.buildNanoBanana3FalRequest = exports.NANO_BANANA_3_BASE_COST = exports.nanoBanana3CreditCost = exports.nanoBanana3CreditsForTier = exports.nanoBanana3UsdPerImage = exports.nanoBanana3UsdForTier = exports.normalizeNanoBanana3MaskUrl = exports.nanoBanana3InputImageCount = exports.clampNanoBanana3Prompt = exports.NANO_BANANA_3_INPUT_TEXT_ALLOWANCE_TOKENS = exports.NANO_BANANA_3_OUTPUT_TEXT_ALLOWANCE_TOKENS = exports.NANO_BANANA_3_INPUT_IMAGE_TOKENS = exports.NANO_BANANA_3_OUTPUT_IMAGE_TOKENS = exports.NANO_BANANA_3_USD_PER_MILLION_TOKENS = exports.NANO_BANANA_3_SYSTEM_PROMPT = exports.NANO_BANANA_3_SEARCH_CREDITS = exports.NANO_BANANA_3_OUTPUT_TEXT_ALLOWANCE_BY_THINKING = exports.normalizeNanoBanana3Search = exports.normalizeNanoBanana3ThinkingLevel = exports.NANO_BANANA_3_THINKING_LEVELS = exports.NANO_BANANA_3_THINKING_LEVEL = exports.normalizeNanoBanana3Background = exports.NANO_BANANA_3_BACKGROUNDS = exports.normalizeNanoBanana3AspectRatio = exports.NANO_BANANA_3_ASPECT_RATIOS = exports.normalizeNanoBanana3Resolution = exports.NANO_BANANA_3_DEFAULT_RESOLUTION = exports.NANO_BANANA_3_RESOLUTIONS = exports.NANO_BANANA_3_8K_OPEN = exports.NANO_BANANA_3_PROVIDER_RESOLUTIONS = exports.NANO_BANANA_3_MAX_INPUT_IMAGES = exports.NANO_BANANA_3_ENDPOINTS = exports.NANO_BANANA_3_UPSAMPLE_ENDPOINT = exports.NANO_BANANA_3_EDIT_ENDPOINT = exports.NANO_BANANA_3_T2I_ENDPOINT = void 0;
+    var nanoBanana21_1 = require_nanoBanana21();
+    exports.NANO_BANANA_3_T2I_ENDPOINT = "google/nano-banana-3";
+    exports.NANO_BANANA_3_EDIT_ENDPOINT = "google/nano-banana-3/edit";
+    exports.NANO_BANANA_3_UPSAMPLE_ENDPOINT = "google/nano-banana-3/upsample";
+    exports.NANO_BANANA_3_ENDPOINTS = /* @__PURE__ */ new Set([
+      exports.NANO_BANANA_3_T2I_ENDPOINT,
+      exports.NANO_BANANA_3_EDIT_ENDPOINT
+    ]);
+    exports.NANO_BANANA_3_MAX_INPUT_IMAGES = 14;
+    exports.NANO_BANANA_3_PROVIDER_RESOLUTIONS = ["1K", "2K", "4K", "8K"];
+    exports.NANO_BANANA_3_8K_OPEN = false;
+    exports.NANO_BANANA_3_RESOLUTIONS = ["1K", "2K", "4K"];
+    exports.NANO_BANANA_3_DEFAULT_RESOLUTION = "1K";
+    var tierCase = (value) => typeof value === "string" ? value.trim().toUpperCase() : "";
+    var normalizeNanoBanana3Resolution = (value) => {
+      const res = tierCase(value);
+      return exports.NANO_BANANA_3_RESOLUTIONS.includes(res) ? res : exports.NANO_BANANA_3_DEFAULT_RESOLUTION;
+    };
+    exports.normalizeNanoBanana3Resolution = normalizeNanoBanana3Resolution;
+    exports.NANO_BANANA_3_ASPECT_RATIOS = nanoBanana21_1.NANO_BANANA_21_ASPECT_RATIOS;
+    exports.normalizeNanoBanana3AspectRatio = nanoBanana21_1.normalizeNanoBanana21AspectRatio;
+    exports.NANO_BANANA_3_BACKGROUNDS = ["auto", "transparent", "opaque"];
+    var normalizeNanoBanana3Background = (value) => {
+      const bg = typeof value === "string" ? value.trim().toLowerCase() : "";
+      return exports.NANO_BANANA_3_BACKGROUNDS.includes(bg) ? bg : "auto";
+    };
+    exports.normalizeNanoBanana3Background = normalizeNanoBanana3Background;
+    exports.NANO_BANANA_3_THINKING_LEVEL = nanoBanana21_1.NANO_BANANA_21_THINKING_LEVEL;
+    exports.NANO_BANANA_3_THINKING_LEVELS = ["minimal", "medium", "high"];
+    var normalizeNanoBanana3ThinkingLevel = (value) => {
+      const level = typeof value === "string" ? value.trim().toLowerCase() : "";
+      return exports.NANO_BANANA_3_THINKING_LEVELS.includes(level) ? level : "minimal";
+    };
+    exports.normalizeNanoBanana3ThinkingLevel = normalizeNanoBanana3ThinkingLevel;
+    var normalizeNanoBanana3Search = (value) => value === true || value === "true";
+    exports.normalizeNanoBanana3Search = normalizeNanoBanana3Search;
+    exports.NANO_BANANA_3_OUTPUT_TEXT_ALLOWANCE_BY_THINKING = {
+      minimal: nanoBanana21_1.NANO_BANANA_21_OUTPUT_TEXT_ALLOWANCE_TOKENS,
+      medium: 8e3,
+      high: 12e3
+    };
+    exports.NANO_BANANA_3_SEARCH_CREDITS = 2;
+    exports.NANO_BANANA_3_SYSTEM_PROMPT = nanoBanana21_1.NANO_BANANA_21_SYSTEM_PROMPT;
+    exports.NANO_BANANA_3_USD_PER_MILLION_TOKENS = nanoBanana21_1.NANO_BANANA_21_USD_PER_MILLION_TOKENS;
+    exports.NANO_BANANA_3_OUTPUT_IMAGE_TOKENS = {
+      "1K": 1120,
+      "2K": 1680,
+      "4K": 3780,
+      "8K": 11340
+    };
+    exports.NANO_BANANA_3_INPUT_IMAGE_TOKENS = nanoBanana21_1.NANO_BANANA_21_INPUT_IMAGE_TOKENS;
+    exports.NANO_BANANA_3_OUTPUT_TEXT_ALLOWANCE_TOKENS = nanoBanana21_1.NANO_BANANA_21_OUTPUT_TEXT_ALLOWANCE_TOKENS;
+    exports.NANO_BANANA_3_INPUT_TEXT_ALLOWANCE_TOKENS = nanoBanana21_1.NANO_BANANA_21_INPUT_TEXT_ALLOWANCE_TOKENS;
+    exports.clampNanoBanana3Prompt = nanoBanana21_1.clampNanoBanana21Prompt;
+    var nonEmptyUrl = (value) => typeof value === "string" && value.trim().length > 0;
+    exports.nanoBanana3InputImageCount = nanoBanana21_1.nanoBanana21InputImageCount;
+    var normalizeNanoBanana3MaskUrl = (value) => {
+      if (typeof value !== "string" || value.length > 2e3)
+        return null;
+      try {
+        const url = new URL(value.trim());
+        const host = url.hostname.toLowerCase();
+        return url.protocol === "https:" && (host === "fal.media" || host.endsWith(".fal.media")) ? url.toString() : null;
+      } catch {
+        return null;
+      }
+    };
+    exports.normalizeNanoBanana3MaskUrl = normalizeNanoBanana3MaskUrl;
+    var nanoBanana3EditInputImageCount = (inputs) => Math.min(exports.NANO_BANANA_3_MAX_INPUT_IMAGES + 1, (0, exports.nanoBanana3InputImageCount)(inputs) + ((0, exports.normalizeNanoBanana3MaskUrl)(inputs?.mask_url) ? 1 : 0));
+    var nanoBanana3UsdForTier = (tier, inputImages, options = {}) => {
+      const prices = exports.NANO_BANANA_3_USD_PER_MILLION_TOKENS;
+      const inputTokens = exports.NANO_BANANA_3_INPUT_TEXT_ALLOWANCE_TOKENS + Math.max(0, Math.trunc(inputImages)) * exports.NANO_BANANA_3_INPUT_IMAGE_TOKENS;
+      const textOut = exports.NANO_BANANA_3_OUTPUT_TEXT_ALLOWANCE_BY_THINKING[(0, exports.normalizeNanoBanana3ThinkingLevel)(options.thinkingLevel)];
+      return (exports.NANO_BANANA_3_OUTPUT_IMAGE_TOKENS[tier] * prices.outputImage + textOut * prices.outputText + inputTokens * prices.input) / 1e6;
+    };
+    exports.nanoBanana3UsdForTier = nanoBanana3UsdForTier;
+    var nanoBanana3UsdPerImage = (resolution, inputImages, options = {}) => (0, exports.nanoBanana3UsdForTier)((0, exports.normalizeNanoBanana3Resolution)(resolution), inputImages, options);
+    exports.nanoBanana3UsdPerImage = nanoBanana3UsdPerImage;
+    var creditsFromUsd = (usd) => Math.ceil(Math.round(usd * 100 * 1e6) / 1e6);
+    var nanoBanana3CreditsForTier = (tier, inputImages) => creditsFromUsd((0, exports.nanoBanana3UsdForTier)(tier, inputImages));
+    exports.nanoBanana3CreditsForTier = nanoBanana3CreditsForTier;
+    var nanoBanana3CreditCost = (inputs, variant) => {
+      const images = variant === "edit" ? nanoBanana3EditInputImageCount(inputs) : 0;
+      const searches = Number((0, exports.normalizeNanoBanana3Search)(inputs?.enable_web_search)) + Number((0, exports.normalizeNanoBanana3Search)(inputs?.enable_image_search));
+      return creditsFromUsd((0, exports.nanoBanana3UsdPerImage)(inputs?.resolution, images, { thinkingLevel: inputs?.thinking_level })) + searches * exports.NANO_BANANA_3_SEARCH_CREDITS;
+    };
+    exports.nanoBanana3CreditCost = nanoBanana3CreditCost;
+    exports.NANO_BANANA_3_BASE_COST = creditsFromUsd((0, exports.nanoBanana3UsdPerImage)(exports.NANO_BANANA_3_DEFAULT_RESOLUTION, 0));
+    var normalizeOutputFormat = (value) => {
+      const format = String(value ?? "").trim().toLowerCase();
+      return format === "jpeg" || format === "webp" ? format : "png";
+    };
+    var finiteSeed = (value) => {
+      if (value === void 0 || value === null || value === "")
+        return void 0;
+      const n = Number(value);
+      return Number.isFinite(n) ? Math.trunc(n) : void 0;
+    };
+    var buildNanoBanana3FalRequest = (params) => {
+      const images = [...new Set((params.imageUrls ?? []).filter(nonEmptyUrl).map((u) => u.trim()))];
+      if (params.edit && images.length === 0) {
+        throw new Error("Nano Banana 3 (\xE9dition) n\xE9cessite au moins une image en entr\xE9e.");
+      }
+      const seed = finiteSeed(params.seed);
+      const background = (0, exports.normalizeNanoBanana3Background)(params.background);
+      const input = {
+        prompt: (0, exports.clampNanoBanana3Prompt)(params.prompt),
+        ...params.edit ? { image_urls: images.slice(0, exports.NANO_BANANA_3_MAX_INPUT_IMAGES) } : {},
+        num_images: 1,
+        resolution: (0, exports.normalizeNanoBanana3Resolution)(params.resolution),
+        aspect_ratio: (0, exports.normalizeNanoBanana3AspectRatio)(params.aspectRatio),
+        // Transparent : PNG obligatoire (sinon 400 chez FAL).
+        output_format: background === "transparent" ? "png" : normalizeOutputFormat(params.outputFormat),
+        safety_tolerance: "6",
+        limit_generations: true,
+        thinking_level: (0, exports.normalizeNanoBanana3ThinkingLevel)(params.thinkingLevel),
+        system_prompt: exports.NANO_BANANA_3_SYSTEM_PROMPT,
+        ...(0, exports.normalizeNanoBanana3Search)(params.webSearch) ? { enable_web_search: true } : {},
+        ...(0, exports.normalizeNanoBanana3Search)(params.imageSearch) ? { enable_image_search: true } : {},
+        ...background !== "auto" ? { background } : {},
+        ...seed !== void 0 ? { seed } : {}
+      };
+      return {
+        falModelId: params.edit ? exports.NANO_BANANA_3_EDIT_ENDPOINT : exports.NANO_BANANA_3_T2I_ENDPOINT,
+        input
+      };
+    };
+    exports.buildNanoBanana3FalRequest = buildNanoBanana3FalRequest;
+    var dropNullFields = (input) => {
+      for (const key of Object.keys(input))
+        if (input[key] === null)
+          delete input[key];
+    };
+    var hardenNanoBanana3Input = (input) => {
+      dropNullFields(input);
+      if (typeof input.prompt === "string")
+        input.prompt = (0, exports.clampNanoBanana3Prompt)(input.prompt);
+      input.resolution = (0, exports.normalizeNanoBanana3Resolution)(input.resolution);
+      if (input.aspect_ratio !== void 0)
+        input.aspect_ratio = (0, exports.normalizeNanoBanana3AspectRatio)(input.aspect_ratio);
+      if (input.output_format !== void 0)
+        input.output_format = normalizeOutputFormat(input.output_format);
+      if (input.background !== void 0) {
+        const background = (0, exports.normalizeNanoBanana3Background)(input.background);
+        if (background === "auto")
+          delete input.background;
+        else
+          input.background = background;
+        if (background === "transparent")
+          input.output_format = "png";
+      }
+      if (Array.isArray(input.image_urls)) {
+        input.image_urls = [...new Set(input.image_urls.filter(nonEmptyUrl).map((u) => u.trim()))].slice(0, exports.NANO_BANANA_3_MAX_INPUT_IMAGES);
+      }
+      input.num_images = 1;
+      input.limit_generations = true;
+      input.thinking_level = (0, exports.normalizeNanoBanana3ThinkingLevel)(input.thinking_level);
+      input.system_prompt = exports.NANO_BANANA_3_SYSTEM_PROMPT;
+      for (const key of ["enable_web_search", "enable_image_search"]) {
+        if ((0, exports.normalizeNanoBanana3Search)(input[key]))
+          input[key] = true;
+        else
+          delete input[key];
+      }
+      delete input.video_url;
+      delete input.pdf_url;
+      const mask = Array.isArray(input.image_urls) && input.image_urls.length > 0 ? (0, exports.normalizeNanoBanana3MaskUrl)(input.mask_url) : null;
+      if (mask)
+        input.mask_url = mask;
+      else
+        delete input.mask_url;
+      delete input.sync_mode;
+      return input;
+    };
+    exports.hardenNanoBanana3Input = hardenNanoBanana3Input;
   }
 });
 
@@ -13435,7 +13667,7 @@ var require_ideogramV4Tiling = __commonJS({
     };
     exports.ideogramV4TilingCreditCost = ideogramV4TilingCreditCost;
     exports.IDEOGRAM_V4_TILING_BASE_COST = (0, exports.ideogramV4TilingCreditCost)({});
-    var nonEmpty = (value) => typeof value === "string" && value.trim().length > 0;
+    var nonEmpty2 = (value) => typeof value === "string" && value.trim().length > 0;
     var normalizeOutputFormat = (value) => {
       const s = String(value ?? "").trim().toLowerCase();
       return s === "jpeg" || s === "jpg" ? "jpeg" : "png";
@@ -13454,8 +13686,8 @@ var require_ideogramV4Tiling = __commonJS({
     };
     var buildIdeogramV4TilingFalRequest = (params) => {
       const dyn = params.dynamicInputs ?? {};
-      const mask = nonEmpty(dyn.mask_url) ? dyn.mask_url.trim() : void 0;
-      const source = (params.imageUrls ?? []).filter(nonEmpty).map((u) => u.trim()).find((u) => u !== mask);
+      const mask = nonEmpty2(dyn.mask_url) ? dyn.mask_url.trim() : void 0;
+      const source = (params.imageUrls ?? []).filter(nonEmpty2).map((u) => u.trim()).find((u) => u !== mask);
       if (mask && !source)
         throw new Error("Ideogram V4 Tiling : un masque exige une image source.");
       const strength = normalizeStrength(dyn.strength);
@@ -13488,11 +13720,11 @@ var require_ideogramV4Tiling = __commonJS({
       if (input.output_format !== void 0)
         input.output_format = normalizeOutputFormat(input.output_format);
       input.tiling_mode = (0, exports.normalizeIdeogramV4TilingMode)(input.tiling_mode);
-      if (nonEmpty(input.image_url))
+      if (nonEmpty2(input.image_url))
         input.image_url = input.image_url.trim();
       else
         delete input.image_url;
-      if (nonEmpty(input.mask_url))
+      if (nonEmpty2(input.mask_url))
         input.mask_url = input.mask_url.trim();
       else
         delete input.mask_url;
@@ -13513,9 +13745,9 @@ var require_ideogramV4Tiling = __commonJS({
     var ideogramV4TilingProxyRefusal = (falModelId, input) => {
       if (falModelId !== exports.IDEOGRAM_V4_TILING_ENDPOINT)
         return null;
-      if (!nonEmpty(input?.prompt))
+      if (!nonEmpty2(input?.prompt))
         return "Ideogram V4 Tiling n\xE9cessite un prompt.";
-      if (nonEmpty(input.mask_url) && !nonEmpty(input.image_url))
+      if (nonEmpty2(input.mask_url) && !nonEmpty2(input.image_url))
         return "Ideogram V4 Tiling : un masque exige une image source.";
       return null;
     };
@@ -15252,6 +15484,7 @@ var require_mediaPricing = __commonJS({
     var flux31Image_1 = require_flux31Image();
     var flux3Image_1 = require_flux3Image();
     var nanoBanana21_1 = require_nanoBanana21();
+    var nanoBanana3_1 = require_nanoBanana3();
     var krea3_1 = require_krea3();
     var flux3Klein_1 = require_flux3Klein();
     var minimaxH3Image_1 = require_minimaxH3Image();
@@ -16427,6 +16660,16 @@ var require_mediaPricing = __commonJS({
         baseCost: nanoBanana21_1.NANO_BANANA_21_BASE_COST,
         calculateCost: (inputs) => (0, nanoBanana21_1.nanoBanana21CreditCost)(inputs, "t2i") * nanoBananaOutputs(inputs)
       },
+      // Nano Banana 3 (BV-727) : mêmes jetons que 2.1 (contrat nanoBanana3.ts),
+      // 8K fermé ; × sorties comme toute la famille Nano Banana.
+      "nano-banana-3": {
+        baseCost: nanoBanana3_1.NANO_BANANA_3_BASE_COST,
+        calculateCost: (inputs) => (0, nanoBanana3_1.nanoBanana3CreditCost)(inputs, "edit") * nanoBananaOutputs(inputs)
+      },
+      "nano-banana-3-t2i": {
+        baseCost: nanoBanana3_1.NANO_BANANA_3_BASE_COST,
+        calculateCost: (inputs) => (0, nanoBanana3_1.nanoBanana3CreditCost)(inputs, "t2i") * nanoBananaOutputs(inputs)
+      },
       // Nano Banana Lite : sortie 1K fixe, 0,042 $/image (cf. nanoBananaLiteCredits).
       "nano-banana-lite": { baseCost: 5, calculateCost: nanoBananaLiteCredits },
       "nano-banana-lite-t2i": { baseCost: 5, calculateCost: nanoBananaLiteCredits },
@@ -16608,7 +16851,8 @@ var require_mediaPricing = __commonJS({
           // de l'audio d'ENTRÉE — durée qu'aucun paramètre ne porte. Le montant rendu
           // ici est donc une RÉSERVATION au plafond de 20 s ; `executeWorkflowPortable`
           // régularise sur la durée réellement rendue par FAL. Ne jamais renvoyer le
-          // plancher : ce serait un audio de 20 s facturé comme un de 2 s.
+          // plancher : ce serait un audio de 20 s facturé comme un de 2 s. BV-728 :
+          // 20 s aussi en Pro (les 10 s annoncées par FAL ne sont qu'une description).
           (0, ltx25_1.resolveLtx25AudioUrl)(inputs) ? (0, ltx25_1.ltx25AudioReservation)("pro") : (0, ltx25_1.ltx25CreditCost)({ mode: "pro", resolution: inputs.resolution, duration: inputs.duration })
         )
       },
@@ -17061,6 +17305,14 @@ var require_modelFamilies = __commonJS({
         displayName: "Nano Banana 2.1",
         iconUrl: "/models/ggl100x100.png",
         variants: { t2i: "nano-banana-2-1-t2i", i2i: "nano-banana-2-1" },
+        defaultVariant: "t2i"
+      },
+      // Nano Banana 3 (BV-727) : contrat nanoBanana3.ts, FAL seulement.
+      "nano-banana-3": {
+        id: "nano-banana-3",
+        displayName: "Nano Banana 3",
+        iconUrl: "/models/ggl100x100.png",
+        variants: { t2i: "nano-banana-3-t2i", i2i: "nano-banana-3" },
         defaultVariant: "t2i"
       },
       "nano-banana-lite": {
@@ -17761,6 +18013,42 @@ var clearVisionboardCliConfig = (env = process.env) => {
 var DEFAULT_FUNCTIONS_BASE_URL = "https://us-central1-beemm-vision.cloudfunctions.net";
 var DEFAULT_APP_BASE_URL = "https://app.beemmvision.com";
 
+// src/core/cliGrantExchange.ts
+var CLI_GRANT_EXCHANGE_TIMEOUT_MS = 1e4;
+var nonEmpty = (value) => typeof value === "string" && value.length > 0;
+var requestCliGrantExchange = async (options) => {
+  let response;
+  try {
+    response = await (options.fetchImpl ?? fetch)(`${options.functionsBaseUrl.replace(/\/+$/, "")}/exchangeCliGrant`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // Protocole des callables : `{ data }` en entrée, `{ result }` en sortie.
+      body: JSON.stringify({ data: { grantId: options.grant.grantId, secret: options.grant.secret } }),
+      signal: AbortSignal.timeout(CLI_GRANT_EXCHANGE_TIMEOUT_MS)
+    });
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (payload?.error?.status === "PERMISSION_DENIED") return { ok: false, reason: "refused" };
+  const result = payload?.result;
+  if (!response.ok || !nonEmpty(result?.idToken) || !nonEmpty(result?.expiresAt)) {
+    return { ok: false, reason: "unavailable" };
+  }
+  const attested = nonEmpty(result.appCheckToken) && nonEmpty(result.appCheckExpiresAt);
+  return {
+    ok: true,
+    idToken: result.idToken,
+    expiresAt: result.expiresAt,
+    ...attested ? { appCheckToken: result.appCheckToken, appCheckExpiresAt: result.appCheckExpiresAt } : {}
+  };
+};
+
 // src/core/localAuth.ts
 var resolveConfigHome2 = (env) => {
   if (env.XDG_CONFIG_HOME && env.XDG_CONFIG_HOME.trim()) {
@@ -18028,9 +18316,77 @@ var confirmReceivedSessionWithGoogle = async (received, env = process.env) => {
     confirmedByGoogle: true
   };
 };
-var refreshFirebaseIdToken = async (env = process.env) => {
-  const authData = loadStoredAuth(env);
-  if (!authData || !authData.refreshToken || !authData.apiKey) {
+var uidOfToken = (token) => {
+  if (!token) return void 0;
+  try {
+    return uidOfClaims(decodeFirebaseIdTokenClaims(token));
+  } catch {
+    return void 0;
+  }
+};
+var storedUidOf = (token) => {
+  const parts = token?.split(".") ?? [];
+  if (parts.length !== 3) return void 0;
+  try {
+    const payload = JSON.parse(decodeBase64Url(parts[1]));
+    if (typeof payload.user_id === "string" && payload.user_id) return payload.user_id;
+    return typeof payload.sub === "string" && payload.sub ? payload.sub : void 0;
+  } catch {
+    return void 0;
+  }
+};
+var forgetGrantInSession = (authData, env) => {
+  if (!authData.firebaseIdToken) return;
+  storeAuthSession(
+    {
+      firebaseIdToken: authData.firebaseIdToken,
+      refreshToken: authData.refreshToken,
+      apiKey: authData.apiKey,
+      appCheckToken: authData.appCheckToken,
+      appCheckTokenExpiresAt: authData.appCheckTokenExpiresAt
+    },
+    env
+  );
+};
+var renewWithCliGrant = async (authData, grant, options, env) => {
+  const exchanged = await requestCliGrantExchange({ functionsBaseUrl: options.functionsBaseUrl, grant, fetchImpl: options.fetchImpl });
+  if (exchanged.ok === false) {
+    if (exchanged.reason === "refused") {
+      forgetGrantInSession(authData, env);
+      return { kind: "refused" };
+    }
+    return { kind: "failed" };
+  }
+  const expectedUid = storedUidOf(authData.firebaseIdToken);
+  const receivedUid = uidOfToken(exchanged.idToken);
+  if (!receivedUid || expectedUid && receivedUid !== expectedUid) return { kind: "failed" };
+  try {
+    storeAuthSession(
+      {
+        firebaseIdToken: exchanged.idToken,
+        // Attestation rendue par l'échange, sinon l'ancienne telle quelle.
+        appCheckToken: exchanged.appCheckToken ?? authData.appCheckToken,
+        appCheckTokenExpiresAt: exchanged.appCheckToken ? exchanged.appCheckExpiresAt : authData.appCheckTokenExpiresAt,
+        cliGrantId: grant.grantId,
+        cliGrantSecret: grant.secret
+      },
+      env
+    );
+  } catch {
+    return { kind: "failed" };
+  }
+  return { kind: "renewed", idToken: exchanged.idToken };
+};
+var refreshFirebaseIdToken = async (env = process.env, options = {}) => {
+  let authData = loadStoredAuth(env);
+  if (!authData) return void 0;
+  const grant = readStoredCliGrant(env);
+  if (grant && options.functionsBaseUrl) {
+    const renewed = await renewWithCliGrant(authData, grant, { ...options, functionsBaseUrl: options.functionsBaseUrl }, env);
+    if (renewed.kind === "renewed") return renewed.idToken;
+    authData = loadStoredAuth(env) ?? authData;
+  }
+  if (!authData.refreshToken || !authData.apiKey) {
     return void 0;
   }
   const exchanged = await exchangeRefreshToken(authData.refreshToken, authData.apiKey, env);
@@ -18056,19 +18412,36 @@ var refreshFirebaseIdToken = async (env = process.env) => {
   }
   return exchanged.idToken;
 };
-var getValidFirebaseIdToken = async (env = process.env) => {
+var getValidFirebaseIdToken = async (env = process.env, options = {}) => {
   const token = loadStoredFirebaseIdToken(env);
   if (!token) return void 0;
   try {
     const claims = decodeFirebaseIdTokenClaims(token);
     const exp = typeof claims.exp === "number" ? claims.exp : 0;
     if (Date.now() / 1e3 > exp - 300) {
-      return await refreshFirebaseIdToken(env) || token;
+      return await refreshFirebaseIdToken(env, options) || token;
     }
   } catch {
-    return await refreshFirebaseIdToken(env);
+    return await refreshFirebaseIdToken(env, options);
   }
   return token;
+};
+var confirmReceivedSessionWithServer = async (received, options) => {
+  const postedUid = uidOfToken(received.firebaseIdToken);
+  const exchanged = await requestCliGrantExchange({
+    functionsBaseUrl: options.functionsBaseUrl,
+    grant: { grantId: received.grantId, secret: received.grantSecret },
+    fetchImpl: options.fetchImpl
+  });
+  if (exchanged.ok === false) return { ok: false, reason: "exchange_failed" };
+  const receivedUid = uidOfToken(exchanged.idToken);
+  if (!receivedUid) return { ok: false, reason: "exchange_failed" };
+  if (!postedUid || receivedUid !== postedUid) return { ok: false, reason: "account_mismatch" };
+  return {
+    ok: true,
+    firebaseIdToken: exchanged.idToken,
+    ...exchanged.appCheckToken ? { appCheckToken: exchanged.appCheckToken, appCheckExpiresAt: exchanged.appCheckExpiresAt } : {}
+  };
 };
 
 // src/core/browserAuth.ts
@@ -18130,7 +18503,7 @@ var buildBrowserAuthUrl = (baseAppUrl, state, callbackUrl, client, sessionCode, 
   const label = client?.trim().slice(0, 64);
   if (label) params.set("client", label);
   if (sessionCode && SESSION_CODE_PATTERN.test(sessionCode)) params.set("code", sessionCode);
-  if (supportsGrant) params.set("grant", "1");
+  if (supportsGrant) params.set("grant", "2");
   if (publicKey) params.set("pk", publicKey);
   if (expiresAtSeconds !== void 0 && Number.isSafeInteger(expiresAtSeconds) && expiresAtSeconds > 0) {
     params.set("exp", String(expiresAtSeconds));
@@ -18553,6 +18926,7 @@ var AuthLoginOptionsSchema = z.object({
    * n'etait pas actif : dans les deux cas le login reussit, en mode degrade.
    */
   appCheckToken: z.string().optional(),
+  appCheckTokenExpiresAt: z.string().optional(),
   /** BV-491 : grant renouvelable, transmis par la page pour le terminal. */
   cliGrantId: z.string().optional(),
   cliGrantSecret: z.string().optional()
@@ -18569,6 +18943,7 @@ var AuthLoginBrowserOptionsSchema = z.object({
   force: z.boolean().default(false)
 });
 var buildAuthSource = (context) => context.runtimeConfig.firebaseIdTokenSource;
+var grantRenewalOptions = (context) => context.runtimeConfig.functionsBaseUrl && context.runtimeConfig.transportMode !== "mock" ? { functionsBaseUrl: context.runtimeConfig.functionsBaseUrl } : {};
 var APP_CHECK_RECONNECT_ADVICE = "Run `beemmvision auth login` to attest this CLI: the page that opens solves a real Turnstile in your browser and hands the App Check token to the CLI. It lasts one hour, like the session.";
 var describeAppCheck = (credential, autoRenewal = false) => ({
   present: credential.present,
@@ -18614,7 +18989,8 @@ var authLoginHandler = async (options, context) => {
     const revoked = functionsBaseUrl ? await revokeStoredCliGrant({
       env: context.env,
       functionsBaseUrl,
-      firebaseIdToken: await getValidFirebaseIdToken(context.env)
+      // BV-741 : jeton de l'ancienne session, renouvelé par SON grant.
+      firebaseIdToken: await getValidFirebaseIdToken(context.env, grantRenewalOptions(context))
     }) : false;
     console.log(
       revoked ? "[auth.login] Previous terminal access revoked on the server." : "[auth.login] Could not revoke the previous terminal access; it expires after 30 days unused (90 days at most)."
@@ -18626,6 +19002,7 @@ var authLoginHandler = async (options, context) => {
       refreshToken: options.refreshToken,
       apiKey: options.apiKey,
       appCheckToken: options.appCheckToken,
+      appCheckTokenExpiresAt: options.appCheckTokenExpiresAt,
       cliGrantId: options.cliGrantId,
       cliGrantSecret: options.cliGrantSecret
     },
@@ -18700,7 +19077,7 @@ var authLogoutHandler = async (_options, context) => {
   };
 };
 var authRefreshHandler = async (_options, context) => {
-  const newToken = await refreshFirebaseIdToken(context.env);
+  const newToken = await refreshFirebaseIdToken(context.env, grantRenewalOptions(context));
   if (!newToken) {
     throw new CliError({
       type: "auth_error",
@@ -18783,24 +19160,32 @@ var registerAuthCommands = (program, context) => {
         cliGrantId,
         cliGrantSecret
       } = await session.waitForToken();
-      const checked = await confirmReceivedSessionWithGoogle(
+      const renewal = grantRenewalOptions(context);
+      const viaServer = Boolean(cliGrantId && cliGrantSecret && renewal.functionsBaseUrl);
+      const checked = viaServer ? await confirmReceivedSessionWithServer(
+        { firebaseIdToken: firebaseIdTokenFromBrowser, grantId: cliGrantId, grantSecret: cliGrantSecret },
+        { functionsBaseUrl: renewal.functionsBaseUrl }
+      ) : await confirmReceivedSessionWithGoogle(
         { firebaseIdToken: firebaseIdTokenFromBrowser, refreshToken, apiKey },
         context.env
       );
       if (!checked.ok) {
+        const authority = viaServer ? "le serveur" : "Google";
         throw new CliError({
           type: "auth_error",
-          message: (checked.reason === "account_mismatch" ? "Connexion refus\xE9e : la session re\xE7ue ne correspond pas au compte que Google lui associe. " : "Connexion refus\xE9e : Google n'a pas confirm\xE9 la session re\xE7ue. ") + "Rien n'a \xE9t\xE9 enregistr\xE9, ta session pr\xE9c\xE9dente reste en place. Relance `beemmvision auth login`.",
+          message: (checked.reason === "account_mismatch" ? `Connexion refus\xE9e : la session re\xE7ue ne correspond pas au compte que ${authority} lui associe. ` : `Connexion refus\xE9e : ${authority} n'a pas confirm\xE9 la session re\xE7ue. `) + "Rien n'a \xE9t\xE9 enregistr\xE9, ta session pr\xE9c\xE9dente reste en place. Relance `beemmvision auth login`.",
           exitCode: EXIT_CODES.AUTH
         });
       }
       const verifiedIdToken = checked.firebaseIdToken;
       await confirmReceivedAccount(verifiedIdToken, context);
+      const exchangedAppCheck = "appCheckToken" in checked ? checked.appCheckToken : void 0;
       const parsedOptions = AuthLoginOptionsSchema.parse({
         firebaseIdToken: verifiedIdToken,
-        refreshToken: checked.refreshToken,
-        apiKey,
-        appCheckToken,
+        refreshToken: "refreshToken" in checked ? checked.refreshToken : void 0,
+        apiKey: viaServer ? void 0 : apiKey,
+        appCheckToken: exchangedAppCheck ?? appCheckToken,
+        appCheckTokenExpiresAt: exchangedAppCheck && "appCheckExpiresAt" in checked ? checked.appCheckExpiresAt : void 0,
         cliGrantId,
         cliGrantSecret
       });
@@ -20021,7 +20406,6 @@ var AI_PRICING = {
   "openai/gpt-6-astra": { baseCost: 40 },
   "openai/gpt-5.5": { baseCost: 20 },
   "openai/gpt-5.4": { baseCost: 8 },
-  "openai/o3": { baseCost: 8 },
   "openai/gpt-5.2": { baseCost: 6 },
   "openai/gpt-5.1": { baseCost: 6 },
   "openai/gpt-4o-mini": { baseCost: 4 },
@@ -20055,7 +20439,8 @@ var RETIRED_MODEL_ALIASES = {
   "anthropic/claude-3.5-sonnet": "anthropic/claude-sonnet-5",
   "qwen/qwen3.8-max": "qwen/qwen3.8-max-0902",
   "google/gemini-2.5-flash": "google/gemini-3.5-flash-lite",
-  "google/gemini-2.5-pro": "google/gemini-3.8-flash"
+  "google/gemini-2.5-pro": "google/gemini-3.8-flash",
+  "openai/o3": "openai/gpt-5.4"
 };
 var hasKnownPricingRule = (modelId, inputs = {}, ctx = {}) => {
   const prepared = (0, import_mediaPricing.preparePricingInputs)(inputs, ctx);
@@ -20933,7 +21318,10 @@ var parseRuntimeConfig = async (cliOptions = {}, env = process.env, options = {}
   const functionsBaseUrlSource = cliFunctionsBaseUrl ? "cli" : envFunctionsBaseUrl ? "env" : storedConfig.functionsBaseUrl ? "config" : "default";
   const cliFirebaseIdToken = cliOptions.firebaseIdToken;
   const envFirebaseIdToken = readCliEnvVar(env, "FIREBASE_ID_TOKEN");
-  const storedFirebaseIdToken = await getValidFirebaseIdToken(env);
+  const storedFirebaseIdToken = await getValidFirebaseIdToken(
+    env,
+    functionsBaseUrl && transportMode !== "mock" ? { functionsBaseUrl } : {}
+  );
   const envAppBaseUrl = readCliEnvVar(env, "APP_BASE_URL");
   const appBaseUrl = envAppBaseUrl || storedConfig.appBaseUrl || DEFAULT_APP_BASE_URL;
   const appBaseUrlSource = envAppBaseUrl ? "env" : storedConfig.appBaseUrl ? "config" : "default";
@@ -22068,7 +22456,7 @@ var createProgram = (context, captureCommanderOutput) => {
       return command.options.some((option) => !option.hidden) ? term : term.replace(" [options]", "");
     }
   });
-  program.name("beemmvision").version("0.4.8").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
+  program.name("beemmvision").version("0.4.9").description("CLI Beemm Vision pilotable par des agents IA pour g\xE9rer projets, workflows et templates.").option("--json", "Emit machine-readable JSON output").option("--transport <transport>", "Transport mode: auto, mock, callable", "auto").option("--functions-base-url <url>", "Base URL for Firebase Functions HTTP endpoints").option("--firebase-id-token <token>", `Firebase ID token used by callable transport. ${DEPRECATED_TOKEN_OPTION_HELP}`).showHelpAfterError().configureOutput({
     // Both streams are tapped, because Commander picks the stream itself:
     // `--help` writes to stdout, while a bare command group and `help
     // <unknown>` write the very same help to stderr. The capture is only

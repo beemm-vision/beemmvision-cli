@@ -93,6 +93,12 @@ utilisation, et au plus tard 90 jours après la connexion : un nouveau
 `beemmvision auth login` la recrée. `auth whoami` et `doctor` indiquent si le
 renouvellement automatique est actif.
 
+**Depuis la 0.4.9**, le terminal ne reçoit plus la session de votre navigateur.
+Il reçoit un accès d'une heure, qu'il renouvelle seul tant que l'autorisation du
+terminal est valide. Cet accès ne donne aucun droit d'administration. Avec une
+version 0.4.8 ou antérieure, une nouvelle connexion ne dure qu'une heure :
+mettez le CLI à jour.
+
 Une session ouverte avec une version antérieure à la 0.4.0 n'a pas ce
 renouvellement : refaites `beemmvision auth login` une fois après la mise à jour.
 
