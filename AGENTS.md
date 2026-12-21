@@ -34,22 +34,22 @@ remplacer `index.js` par un nouveau bundle, monter la version dans
    (jamais `--force`, jamais `git pull`, qui remettrait les anciens commits).
 5. **PR** titrée `[BV-123] Description`. Le check « Vérifier le bundle »
    (`.github/workflows/verify.yml` : `npm ci`, `--version` égale à
-   `package.json`, `--help`) est exigé sur `main`. L'auto-merge n'est pas
-   activé sur ce dépôt : attendre le check vert (`gh pr checks <n> --watch`),
-   puis `gh pr merge <n> --merge` (merge classique, jamais de squash).
+   `package.json`, `--help`) est exigé sur `main`. L'auto-merge est
+   activé sur ce dépôt : `gh pr merge <n> --auto --merge` dès l'ouverture,
+   GitHub merge quand le check est vert (merge classique, jamais de squash).
    **Qui merge ? (BV-734, règle du 10/12/2026 resserrée le 21/12/2026 après
    l'audit des 682 PR des deux derniers mois.)** L'agent ouvre la PR et
-   la merge lui-même dès que le check est vert, sans demander, dans deux cas :
+   pose l'auto-merge lui-même, sans demander, dans deux cas :
    - **seul** : correctif de bug, sécurité qui durcit, ajout d'un modèle au
      prix plein, performance, tests, docs, dépendances, observabilité,
      refactor, contenu ou SEO sans prix ni juridique ;
    - **seul avec garde-fous** : le changement a un vrai risque mais n'entre
      dans aucune des quatre lignes ci-dessous (logique métier, CI qui durcit
      un contrôle, durcissement de connexion ou de droits, migration de code
-     sans données). En plus des prérequis, l'agent envoie à le mainteneur un compte
+     sans données). En plus des prérequis, l'agent envoie au mainteneur un compte
      rendu après le merge : la PR, ce qui change, ce qu'il a vérifié en prod.
    Prérequis dans les deux cas : test vu rouge puis vert, revue adverse avant
-   la PR, CI verte. **Exception : la PR n'est pas mergée et l'agent demande à le mainteneur
+   la PR, CI verte. **Exception : la PR est ouverte SANS auto-merge et l'agent demande au mainteneur
    « Je peux merger la PR #N ? » (impact en deux lignes)** seulement quand
    elle :
    - touche l'**argent** : change un prix, un crédit, un débit, un
