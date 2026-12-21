@@ -37,18 +37,33 @@ remplacer `index.js` par un nouveau bundle, monter la version dans
    `package.json`, `--help`) est exigé sur `main`. L'auto-merge n'est pas
    activé sur ce dépôt : attendre le check vert (`gh pr checks <n> --watch`),
    puis `gh pr merge <n> --merge` (merge classique, jamais de squash).
-   **Qui merge ?** L'agent ouvre la PR et la merge lui-même dès que le check
-   est vert, sans demander : la CI bloque tout ce qui ne passe pas. Prérequis inchangés :
-   test vu rouge puis vert, revue adverse avant la PR. **Exception : la PR
-   n'est pas mergée et l'agent demande au mainteneur « Je peux merger la
-   PR #N ? » (impact en deux lignes)** quand elle touche :
-   - l'**argent** : crédits, prix, coût d'une commande, plafonds ;
-   - l'**UI/UX** : tout ce qu'un utilisateur voit ou fait autrement (écran,
-     texte, parcours, e-mail, sortie de commande) ;
-   - le **juridique** : CGU/CGV, confidentialité, RGPD, mentions légales,
-     mineurs, AI Act, cookies, licences ;
-   - un point **critique** : connexion et jetons, commandes qui écrivent ou dépensent, publication npm, CI.
-   Dans le doute, demander.
+   **Qui merge ? (BV-734, règle du 10/12/2026 resserrée le 21/12/2026 après
+   l'audit des 682 PR des deux derniers mois.)** L'agent ouvre la PR et
+   la merge lui-même dès que le check est vert, sans demander, dans deux cas :
+   - **seul** : correctif de bug, sécurité qui durcit, ajout d'un modèle au
+     prix plein, performance, tests, docs, dépendances, observabilité,
+     refactor, contenu ou SEO sans prix ni juridique ;
+   - **seul avec garde-fous** : le changement a un vrai risque mais n'entre
+     dans aucune des quatre lignes ci-dessous (logique métier, CI qui durcit
+     un contrôle, durcissement de connexion ou de droits, migration de code
+     sans données). En plus des prérequis, l'agent envoie à le mainteneur un compte
+     rendu après le merge : la PR, ce qui change, ce qu'il a vérifié en prod.
+   Prérequis dans les deux cas : test vu rouge puis vert, revue adverse avant
+   la PR, CI verte. **Exception : la PR n'est pas mergée et l'agent demande à le mainteneur
+   « Je peux merger la PR #N ? » (impact en deux lignes)** seulement quand
+   elle :
+   - touche l'**argent** : change un prix, un crédit, un débit, un
+     remboursement, Stripe, un abonnement, un coût fournisseur ou un plafond
+     facturable ;
+   - touche le **juridique** : CGU/CGV, confidentialité, RGPD, données
+     personnelles, cookies, mentions légales, mineurs, AI Act, licences,
+     annexe des sous-traitants ;
+   - crée ou change **vraiment une interface** : nouvel écran, nouveau
+     parcours, refonte, comportement visible qui change. Un bug corrigé, une
+     faute, un libellé, un correctif d'accessibilité ne comptent pas ;
+   - touche un point **critique** : logique de connexion et de jetons changée, nouvelle commande qui écrit ou dépense, publication npm.
+   Dans le doute entre « seul » et « garde-fous » : garde-fous. Si l'une des
+   quatre lignes s'applique, même en partie : demander.
 6. **Après le merge** : `git worktree remove .worktrees/BV-123-mon-sujet`, puis
    `git branch -d feat/BV-123-mon-sujet`.
 
