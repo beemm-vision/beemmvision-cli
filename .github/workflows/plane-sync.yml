@@ -9,8 +9,9 @@
 # un rappel en commentaire, une seule fois ; rien n'est cree (un work item =
 # une feature, pas une PR).
 #
-# Ce workflow ne peut pas bloquer un merge : l'etape est en continue-on-error
-# et le script sort toujours en 0.
+# Ce workflow ne bloque pas un merge : il n'est pas un check requis. Il rougit
+# quand Plane n'a pas repondu apres plusieurs essais (le ticket n'a pas bouge) :
+# relancer le job suffit.
 name: Plane sync
 
 on:
@@ -29,6 +30,7 @@ jobs:
   sync:
     name: Synchroniser le work item Plane
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     # Les PR issues d'un fork n'ont pas acces aux secrets : inutile de tourner.
     if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -44,7 +46,6 @@ jobs:
           persist-credentials: false
 
       - name: Synchroniser
-        continue-on-error: true
         env:
           PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
           PLANE_WORKSPACE: beemmvision

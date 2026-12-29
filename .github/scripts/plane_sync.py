@@ -12,8 +12,12 @@ Deux comportements, selon que la PR porte ou non un identifiant Plane
 
 Une PR mergee passe le work item a `Released` (cf. TRANSITIONS).
 
-Ce script ne fait jamais echouer le job : toute erreur est journalisee et la
-sortie est 0. Une panne de Plane ne doit pas rougir la CI ni bloquer un merge.
+Une erreur de Plane n'est jamais confondue avec un ticket absent. Un refus
+passager (429 : le quota est partage par tous les agents ; 5xx ; coupure) est
+retente. S'il persiste, le script sort en 1 et le job rougit. Avant (BV-679),
+toute erreur devenait « BV-N introuvable » et le run restait vert : 11 executions
+sur 85 relevees le 04/12, des tickets finis restaient « In Progress ».
+Le job n'est pas un check requis : un merge n'est jamais bloque.
 
 Variables d'environnement attendues :
   PLANE_API_KEY      token Plane (secret du repo)
@@ -28,6 +32,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -47,10 +52,23 @@ TRANSITIONS = {
     ("closed", False): "Ready",
 }
 
-KEY = os.environ.get("PLANE_API_KEY", "")
+KEY = os.environ.get("PLANE_API_KEY", "").strip()
 WORKSPACE = os.environ.get("PLANE_WORKSPACE", "")
 PROJECT_KEY = os.environ.get("PLANE_PROJECT", "")
 REPO_LABEL = os.environ.get("PLANE_REPO_LABEL", "")
+
+
+# Attentes entre deux essais. Le debit de Plane se recompte a la minute : le
+# total depasse 60 s pour qu'un quota epuise ait le temps de revenir.
+RETRY_WAITS = (5, 15, 30, 40)
+RETRY_MAX_WAIT = 60
+# Attente totale d'une execution : le runner sert aussi le check requis « CI ok ».
+RETRY_TOTAL_WAIT = 120
+waited = 0
+
+
+class PlaneError(Exception):
+    """Plane a refuse ou n'a pas repondu : on ne sait rien du ticket."""
 
 
 def log(msg):
@@ -71,15 +89,61 @@ def http(url, method="GET", payload=None, headers=None, timeout=30):
             body = r.read().decode()
             return json.loads(body) if body else {}
     except urllib.error.HTTPError as e:
-        detail = e.read().decode()[:300]
-        return {"__error": e.code, "__body": detail}
+        try:
+            detail = e.read().decode(errors="replace")[:300]
+        except Exception:  # noqa: BLE001 - corps coupe : le code suffit
+            detail = ""
+        return {"__error": e.code, "__body": detail,
+                "__retry_after": e.headers.get("Retry-After")}
     except Exception as e:  # noqa: BLE001
-        return {"__error": "network", "__body": str(e)[:300]}
+        # Le type seul : le texte d'une erreur d'en-tete recopie la cle.
+        return {"__error": "network", "__body": type(e).__name__}
+
+
+def annotate(level, message):
+    """Annotation GitHub. Un texte venu de Plane ne doit pas pouvoir ecrire une
+    autre commande de workflow sur une nouvelle ligne."""
+    safe = (message.replace("%", "%25").replace("\r", "%0D")
+            .replace("\n", "%0A"))
+    log(f"::{level} title=Plane sync::{safe}")
+
+
+def is_transient(error, method):
+    """429 : Plane n'a rien traite, tout se rejoue. Coupure ou 5xx : la requete
+    est peut-etre passee, seul un POST (commentaire, creation) ne se rejoue pas."""
+    if error == 429:
+        return True
+    if method == "POST":
+        return False
+    return error == "network" or (isinstance(error, int) and error >= 500)
+
+
+def retry_wait(resp, default):
+    try:
+        asked = float(resp.get("__retry_after") or 0)
+    except ValueError:
+        asked = 0
+    return min(max(asked, default), RETRY_MAX_WAIT)
 
 
 def plane(path, method="GET", payload=None):
-    return http(f"{PLANE_API}/workspaces/{WORKSPACE}{path}", method, payload,
-                {"X-API-Key": KEY})
+    """Reponse de Plane, ou PlaneError apres les essais permis."""
+    global waited
+    for attempt in range(len(RETRY_WAITS) + 1):
+        resp = http(f"{PLANE_API}/workspaces/{WORKSPACE}{path}", method,
+                    payload, {"X-API-Key": KEY})
+        if not (isinstance(resp, dict) and "__error" in resp):
+            return resp
+        error = resp["__error"]
+        wait = (retry_wait(resp, RETRY_WAITS[attempt])
+                if attempt < len(RETRY_WAITS) else 0)
+        if not wait or not is_transient(error, method) \
+                or waited + wait > RETRY_TOTAL_WAIT:
+            raise PlaneError(f"{method} {path.split('?')[0]} : {error} "
+                             f"{resp.get('__body', '')[:200]}")
+        waited += wait
+        log(f"[plane-sync] Plane repond {error}, nouvel essai dans {wait:g} s.")
+        time.sleep(wait)
 
 
 def github(path, method="GET", payload=None):
@@ -137,8 +201,6 @@ def find_issue(project_id, sequence_id):
     path = f"/projects/{project_id}/issues/"
     while True:
         resp = plane(path)
-        if isinstance(resp, dict) and "__error" in resp:
-            return None
         for issue in rows(resp):
             if issue.get("sequence_id") == sequence_id:
                 return issue
@@ -251,6 +313,12 @@ def main():
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     merged = bool(pr.get("merged")) if action == "closed" else None
+    if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
+        # Job relance : l'evenement est ancien. Une PR mergee depuis ne doit pas
+        # ramener son ticket de Released a In Progress.
+        now = github(f"/repos/{repo}/pulls/{pr['number']}")
+        if isinstance(now, dict) and now.get("state") == "closed":
+            action, merged = "closed", bool(now.get("merged"))
     match = find_reference(pr, PROJECT_KEY)
 
     # ---- Cas 2 : aucune reference Plane -----------------------------------
@@ -291,10 +359,6 @@ def main():
             "state": states.get("In Progress"),
             "labels": wanted,
         })
-        if "__error" in created:
-            log(f"[plane-sync] creation impossible : {created['__error']} "
-                f"{created['__body']}")
-            return
         ref = f"{PROJECT_KEY}-{created['sequence_id']}"
         log(f"[plane-sync] work item {ref} cree en In Progress.")
 
@@ -317,46 +381,55 @@ def main():
 
     project_id = resolve_project(proj_key)
     if not project_id:
-        log(f"[plane-sync] projet {proj_key} introuvable.")
-        return
+        raise PlaneError(f"projet {proj_key} introuvable")
     issue = find_issue(project_id, seq)
     if not issue:
-        log(f"[plane-sync] {proj_key}-{seq} introuvable dans {proj_key}.")
+        annotate("warning", f"{proj_key}-{seq} n'existe pas dans {proj_key} : "
+                            "verifier l'identifiant de la PR.")
         return
     states = {s["name"]: s["id"]
               for s in rows(plane(f"/projects/{project_id}/states/"))}
     target = states.get(target_name)
     if not target:
-        log(f"[plane-sync] etat '{target_name}' absent du projet {proj_key}.")
-        return
+        raise PlaneError(f"etat '{target_name}' absent du projet {proj_key}")
     if issue.get("state") == target:
         log(f"[plane-sync] {proj_key}-{seq} deja en '{target_name}' — "
             "aucun changement, aucun commentaire.")
         return
 
-    upd = plane(f"/projects/{project_id}/issues/{issue['id']}/", "PATCH",
-                {"state": target})
-    if "__error" in upd:
-        log(f"[plane-sync] changement d'etat refuse : {upd['__error']} "
-            f"{upd['__body']}")
-        return
+    plane(f"/projects/{project_id}/issues/{issue['id']}/", "PATCH",
+          {"state": target})
     log(f"[plane-sync] {proj_key}-{seq} -> {target_name}")
 
     verb = {"opened": "ouverte", "reopened": "rouverte",
             "ready_for_review": "prete pour revue",
             "review_requested": "envoyee en revue",
             "closed": "mergee" if merged else "fermee sans merge"}[action]
-    plane(f"/projects/{project_id}/issues/{issue['id']}/comments/", "POST", {
-        "comment_html":
-            f"<p>PR <a href=\"{esc(pr['html_url'])}\">#{pr['number']} — "
-            f"{esc(pr.get('title', ''))}</a> {verb} sur "
-            f"<code>{esc(repo)}</code>.<br>"
-            f"Etat passe a <b>{esc(target_name)}</b>.</p>"})
+    # Le ticket a deja bouge : un commentaire perdu ne rougit pas le job.
+    try:
+        plane(f"/projects/{project_id}/issues/{issue['id']}/comments/", "POST", {
+            "comment_html":
+                f"<p>PR <a href=\"{esc(pr['html_url'])}\">#{pr['number']} — "
+                f"{esc(pr.get('title', ''))}</a> {verb} sur "
+                f"<code>{esc(repo)}</code>.<br>"
+                f"Etat passe a <b>{esc(target_name)}</b>.</p>"})
+    except PlaneError as exc:
+        annotate("warning", f"Commentaire non poste. {exc}")
+
+
+def run():
+    """Code de sortie : 1 si le ticket n'a pas pu etre synchronise."""
+    try:
+        main()
+    except PlaneError as exc:
+        annotate("error", "Ticket non synchronise : relancer ce job, ou le "
+                          f"deplacer a la main. {exc}")
+        return 1
+    except Exception as exc:  # noqa: BLE001
+        annotate("error", f"Erreur inattendue : {exc!r}")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as exc:  # noqa: BLE001
-        log(f"[plane-sync] erreur non fatale : {exc!r}")
-    sys.exit(0)
+    sys.exit(run())
